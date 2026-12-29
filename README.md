@@ -59,7 +59,14 @@ flutter build apk --release --split-per-abi
 flutter build ios --release --no-codesign
 ```
 
-APKs are written to `build/app/outputs/flutter-apk/`. Release Android builds currently use the debug signing key for local testing; configure your own signing key before distributing a release. Keep `android/key.properties` and keystore files out of version control.
+APKs are written to `build/app/outputs/flutter-apk/`. Release Android builds use the signing configuration in `android/key.properties`, or in the file named by the `KEY_PROPERTIES_PATH` environment variable. The properties file needs `storeFile`, `storePassword`, `keyAlias`, and `keyPassword`; `storeType` is optional. When no signing configuration is present, release builds fall back to the debug key so contributors and CI can build without setup. Google Play does not accept debug-signed uploads.
+
+```bash
+# Google Play bundle
+KEY_PROPERTIES_PATH=/path/to/key.properties flutter build appbundle --release --build-number=2004
+```
+
+Keep signing properties and keystore files out of version control.
 
 iOS uses location permission for the "receivable" filter. Android requests fine/coarse location and internet access; internet access is unused while Strict Offline Mode is on.
 
