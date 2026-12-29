@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../core/theme/app_theme.dart';
@@ -116,7 +118,7 @@ class GradientButton extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 20, color: const Color(0xFF03141A)),
+            Icon(icon, size: 20, color: AppTheme.onAccent),
             const SizedBox(width: 8),
           ],
           Flexible(
@@ -124,8 +126,8 @@ class GradientButton extends StatelessWidget {
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Color(0xFF03141A),
+              style: TextStyle(
+                color: AppTheme.onAccent,
                 fontWeight: FontWeight.w700,
                 fontSize: 15,
               ),
@@ -167,12 +169,16 @@ class GlowCard extends StatelessWidget {
     this.padding = const EdgeInsets.all(16),
     this.margin = EdgeInsets.zero,
     this.gradientBorder = true,
+    this.frosted = false,
   });
 
   final Widget child;
   final EdgeInsetsGeometry padding;
   final EdgeInsetsGeometry margin;
   final bool gradientBorder;
+
+  /// Blur and tint the backdrop, for cards that sit over the glass waves.
+  final bool frosted;
 
   @override
   Widget build(BuildContext context) {
@@ -195,18 +201,25 @@ class GlowCard extends StatelessWidget {
             : null,
         color: gradientBorder ? null : AppTheme.outline,
       ),
-      child: Container(
-        padding: padding,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(AppTheme.radiusLg - 1),
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF17234A), Color(0xFF101838)],
-          ),
-        ),
-        child: child,
-      ),
+      child: frosted
+          ? GlassPanel(
+              borderRadius: BorderRadius.circular(AppTheme.radiusLg - 1),
+              padding: padding,
+              opacity: AppTheme.palette.isDark ? 0.66 : 0.7,
+              child: child,
+            )
+          : Container(
+              padding: padding,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(AppTheme.radiusLg - 1),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [AppTheme.cardTop, AppTheme.cardBottom],
+                ),
+              ),
+              child: child,
+            ),
     );
   }
 }
@@ -224,7 +237,7 @@ class SectionLabel extends StatelessWidget {
       padding: padding,
       child: Text(
         text.toUpperCase(),
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.w700,
           letterSpacing: 1.2,
@@ -317,7 +330,7 @@ class EmptyState extends StatelessWidget {
               Text(
                 message!,
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: AppTheme.textSecondary),
+                style: TextStyle(color: AppTheme.textSecondary),
               ),
             ],
             const SizedBox(height: 12),
@@ -352,7 +365,7 @@ class GradientProgressBar extends StatelessWidget {
       borderRadius: radius,
       child: Container(
         height: height,
-        color: const Color(0xFF1C2850),
+        color: AppTheme.track,
         alignment: Alignment.centerLeft,
         child: AnimatedFractionallySizedBox(
           duration: MediaQuery.disableAnimationsOf(context)
@@ -364,6 +377,55 @@ class GradientProgressBar extends StatelessWidget {
           child: DecoratedBox(
             decoration: BoxDecoration(gradient: AppTheme.accentGradient, borderRadius: radius),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Frosted-glass panel: blurs whatever is painted behind it and lays a
+/// translucent tint with a hairline glass edge on top.
+class GlassPanel extends StatelessWidget {
+  const GlassPanel({
+    super.key,
+    required this.child,
+    this.borderRadius = const BorderRadius.all(Radius.circular(AppTheme.radiusLg)),
+    this.blur = 18,
+    this.opacity = 0.62,
+    this.padding = EdgeInsets.zero,
+    this.tint,
+  });
+
+  final Widget child;
+  final BorderRadius borderRadius;
+  final double blur;
+  final double opacity;
+  final EdgeInsetsGeometry padding;
+  final Color? tint;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = AppTheme.palette.isDark;
+    return ClipRRect(
+      borderRadius: borderRadius,
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: borderRadius,
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                (tint ?? AppTheme.glass).withValues(alpha: opacity),
+                (tint ?? AppTheme.glass).withValues(alpha: opacity * 0.82),
+              ],
+            ),
+            border: Border.all(
+              color: dark ? Colors.white.withValues(alpha: 0.16) : Colors.white.withValues(alpha: 0.75),
+            ),
+          ),
+          child: Padding(padding: padding, child: child),
         ),
       ),
     );

@@ -66,7 +66,7 @@ class _PresetsPageState extends State<PresetsPage> {
                   },
                 ),
                 const SizedBox(height: 14),
-                const Text(
+                Text(
                   'RADIO PRESETS',
                   style: TextStyle(
                     fontSize: 11,
@@ -286,7 +286,7 @@ class _PresetsPageState extends State<PresetsPage> {
           if (_status != null)
             Padding(
               padding: const EdgeInsets.only(top: 10, left: 4),
-              child: Text(_status!, style: const TextStyle(color: AppTheme.textSecondary)),
+              child: Text(_status!, style: TextStyle(color: AppTheme.textSecondary)),
             ),
           if (preview != null)
             Padding(
@@ -338,16 +338,16 @@ class _PresetsPageState extends State<PresetsPage> {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Icon(Icons.warning_amber_rounded, size: 16, color: AppTheme.amber),
+                          Icon(Icons.warning_amber_rounded, size: 16, color: AppTheme.amber),
                           const SizedBox(width: 6),
-                          Expanded(child: Text(w, style: const TextStyle(color: AppTheme.amber, fontSize: 12.5))),
+                          Expanded(child: Text(w, style: TextStyle(color: AppTheme.amber, fontSize: 12.5))),
                         ],
                       ),
                     ),
                   ),
                   const Divider(),
                   if (preview.rows.isEmpty)
-                    const Padding(
+                    Padding(
                       padding: EdgeInsets.all(16),
                       child: Text(
                         'No channels in this selection.',
@@ -377,7 +377,7 @@ class _PresetsPageState extends State<PresetsPage> {
                                       '${row.mode} · ${row.detail}',
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                                      style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                                     ),
                                   ],
                                 ),
@@ -413,7 +413,7 @@ class _Panel extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-        side: const BorderSide(color: Color(0x1A8FB4FF)),
+        side: BorderSide(color: AppTheme.hairline),
       ),
       child: Padding(padding: padding, child: child),
     );

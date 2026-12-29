@@ -59,6 +59,12 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
     expect(find.text('Strict Offline Mode (Zero API Calls)'), findsOneWidget);
+    expect(find.text('APPEARANCE'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Radio preset generator'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Radio preset generator'), findsOneWidget);
 
     db.close();
@@ -126,10 +132,16 @@ void main() {
     // The camera jumped to Sussex County, Delaware.
     expect(controller.mapCenter!.latitude, closeTo(38.7, 0.3));
     expect(controller.mapCenter!.longitude, closeTo(-75.4, 0.4));
+    // Topo remains the default until a style is picked.
+    expect(controller.mapStyle.name, 'topo');
     expect(find.textContaining('USGS'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.layers));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Satellite'));
+    // The text inside the menu item does not itself receive hit tests.
+    await tester.tap(find.ancestor(
+      of: find.text('Satellite'),
+      matching: find.byWidgetPredicate((w) => w is CheckedPopupMenuItem),
+    ));
     await tester.pumpAndSettle();
     expect(controller.mapStyle.name, 'satellite');
     expect(find.textContaining('Maxar'), findsOneWidget);

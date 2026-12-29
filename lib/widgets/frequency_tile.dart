@@ -39,11 +39,11 @@ class FrequencyTile extends StatelessWidget {
           child: Ink(
             decoration: BoxDecoration(
               borderRadius: radius,
-              border: Border.all(color: const Color(0x1A8FB4FF)),
-              gradient: const LinearGradient(
+              border: Border.all(color: AppTheme.hairline),
+              gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [Color(0xFF152043), Color(0xFF111A36)],
+                colors: [AppTheme.tileTop, AppTheme.tileBottom],
               ),
             ),
             child: IntrinsicHeight(
@@ -88,7 +88,7 @@ class FrequencyTile extends StatelessWidget {
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                                 decoration: BoxDecoration(
-                                  color: const Color(0x1A8FB4FF),
+                                  color: AppTheme.hairline,
                                   borderRadius: BorderRadius.circular(6),
                                 ),
                                 child: Text(
@@ -110,7 +110,7 @@ class FrequencyTile extends StatelessWidget {
                               licensee,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 12.5, color: AppTheme.textSecondary),
+                              style: TextStyle(fontSize: 12.5, color: AppTheme.textSecondary),
                             ),
                           const SizedBox(height: 8),
                           Wrap(
@@ -125,14 +125,14 @@ class FrequencyTile extends StatelessWidget {
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      const Icon(Icons.place_outlined, size: 13, color: AppTheme.textMuted),
+                                      Icon(Icons.place_outlined, size: 13, color: AppTheme.textMuted),
                                       const SizedBox(width: 2),
                                       Flexible(
                                         child: Text(
                                           record.placeName,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                                          style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                                         ),
                                       ),
                                     ],

@@ -119,7 +119,7 @@ class _PickButton extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: radius,
             border: Border.all(
-              color: active ? AppTheme.teal.withValues(alpha: 0.55) : const Color(0x268FB4FF),
+              color: active ? AppTheme.teal.withValues(alpha: 0.55) : AppTheme.hairline,
             ),
           ),
           child: Row(
@@ -137,7 +137,7 @@ class _PickButton extends StatelessWidget {
                   ),
                 ),
               ),
-              const Icon(Icons.expand_more_rounded, size: 20, color: AppTheme.textSecondary),
+              Icon(Icons.expand_more_rounded, size: 20, color: AppTheme.textSecondary),
             ],
           ),
         ),
@@ -194,7 +194,7 @@ class _PickSheetState extends State<_PickSheet> {
                   ),
                   Text(
                     '${formatCount(widget.items.length)} ${widget.title.toLowerCase() == 'state' ? 'states' : 'counties'}',
-                    style: const TextStyle(color: AppTheme.textSecondary, fontSize: 12.5),
+                    style: TextStyle(color: AppTheme.textSecondary, fontSize: 12.5),
                   ),
                 ],
               ),
@@ -214,7 +214,7 @@ class _PickSheetState extends State<_PickSheet> {
                   ? Center(
                       child: Text(
                         'No ${widget.title.toLowerCase()} matches "$_query"',
-                        style: const TextStyle(color: AppTheme.textSecondary),
+                        style: TextStyle(color: AppTheme.textSecondary),
                       ),
                     )
                   : ListView.builder(
@@ -223,7 +223,7 @@ class _PickSheetState extends State<_PickSheet> {
                       itemBuilder: (context, i) {
                         if (i == 0) {
                           return ListTile(
-                            leading: const Icon(Icons.public_rounded, color: AppTheme.teal),
+                            leading: Icon(Icons.public_rounded, color: AppTheme.teal),
                             title: Text(widget.allLabel, style: const TextStyle(fontWeight: FontWeight.w600)),
                             onTap: () => Navigator.pop(context, ''),
                           );
@@ -234,7 +234,7 @@ class _PickSheetState extends State<_PickSheet> {
                           trailing: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                             decoration: BoxDecoration(
-                              color: const Color(0x148FB4FF),
+                              color: AppTheme.hairline,
                               borderRadius: BorderRadius.circular(99),
                             ),
                             child: Text(

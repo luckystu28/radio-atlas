@@ -10,6 +10,7 @@ import '../../core/theme/app_theme.dart';
 import '../../widgets/ui_kit.dart';
 import '../../widgets/wave_background.dart';
 import '../presets/presets_page.dart';
+import 'appearance_section.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -88,7 +89,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
               ),
               title: const Text('Strict Offline Mode (Zero API Calls)', style: TextStyle(fontWeight: FontWeight.w600)),
-              subtitle: const Text(
+              subtitle: Text(
                 'Blocks map tiles, pack tile downloads, and every outbound HTTP request.',
                 style: TextStyle(color: AppTheme.textSecondary),
               ),
@@ -96,14 +97,16 @@ class _SettingsPageState extends State<SettingsPage> {
               onChanged: controller.setStrictOffline,
             ),
           ),
+          const SectionLabel('Appearance', padding: EdgeInsets.fromLTRB(8, 20, 8, 8)),
+          const AppearanceSection(),
           const SectionLabel('Data & presets', padding: EdgeInsets.fromLTRB(8, 20, 8, 8)),
           _Group(
             child: Column(
               children: [
                 ListTile(
-                  leading: const _IconBadge(icon: Icons.file_open_rounded, color: AppTheme.cyan),
+                  leading: _IconBadge(icon: Icons.file_open_rounded, color: AppTheme.cyan),
                   title: const Text('Custom importer', style: TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: const Text(
+                  subtitle: Text(
                     'CSV, JSON, CHIRP CSV, or SQLite frequency packs. RadioReference and FCC ULS columns auto-map.',
                     style: TextStyle(color: AppTheme.textSecondary),
                   ),
@@ -117,9 +120,9 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
                 const Divider(),
                 ListTile(
-                  leading: const _IconBadge(icon: Icons.tune_rounded, color: AppTheme.violet),
+                  leading: _IconBadge(icon: Icons.tune_rounded, color: AppTheme.violet),
                   title: const Text('Radio preset generator', style: TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: const Text(
+                  subtitle: Text(
                     'Export CHIRP, Uniden, Whistler, DMR, and SDR files offline.',
                     style: TextStyle(color: AppTheme.textSecondary),
                   ),
@@ -165,14 +168,14 @@ class _SettingsPageState extends State<SettingsPage> {
                   ListTile(
                     leading: _IconBadge(icon: _sources[i].$1, color: AppTheme.textSecondary, small: true),
                     title: Text(_sources[i].$2, style: const TextStyle(fontWeight: FontWeight.w500)),
-                    subtitle: Text(_sources[i].$3, style: const TextStyle(color: AppTheme.textSecondary)),
+                    subtitle: Text(_sources[i].$3, style: TextStyle(color: AppTheme.textSecondary)),
                   ),
                 ],
                 const Divider(indent: 64),
                 ListTile(
-                  leading: const _IconBadge(icon: Icons.event_outlined, color: AppTheme.textSecondary, small: true),
+                  leading: _IconBadge(icon: Icons.event_outlined, color: AppTheme.textSecondary, small: true),
                   title: Text('Data date ${controller.services.index.version}'),
-                  subtitle: const Text(
+                  subtitle: Text(
                     'FCC licences do not list tones, talkgroups or encryption, so those are blank for licensed channels.',
                     style: TextStyle(color: AppTheme.textSecondary),
                   ),
@@ -202,7 +205,7 @@ class _SettingsPageState extends State<SettingsPage> {
                             const SizedBox(height: 2),
                             Text('Version $appVersion', style: AppTheme.mono(size: 12.5, color: AppTheme.teal)),
                             const SizedBox(height: 6),
-                            const Text(
+                            Text(
                               'Offline-first US radio frequency explorer with county packs, maps and estimated range.',
                               style: TextStyle(color: AppTheme.textSecondary, fontSize: 12.5),
                             ),
@@ -221,7 +224,7 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 }
 
-const appVersion = '1.2.0';
+const appVersion = '1.3.0';
 
 class _Group extends StatelessWidget {
   const _Group({required this.child});
@@ -234,7 +237,7 @@ class _Group extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-        side: const BorderSide(color: Color(0x1A8FB4FF)),
+        side: BorderSide(color: AppTheme.hairline),
       ),
       child: child,
     );

@@ -82,7 +82,7 @@ class _PacksPageState extends State<PacksPage> {
                       Text(
                         '$installed of $counties counties · ${formatCount(state.recordCount)} channels · '
                         '${formatBytes(state.actualBytes + state.tileBytes)}',
-                        style: const TextStyle(fontSize: 12.5, color: AppTheme.textSecondary),
+                        style: TextStyle(fontSize: 12.5, color: AppTheme.textSecondary),
                       ),
                       const SizedBox(height: 6),
                       GradientProgressBar(
@@ -126,7 +126,7 @@ class _PacksPageState extends State<PacksPage> {
                         gradient: AppTheme.accentGradientSoft,
                         borderRadius: BorderRadius.circular(11),
                       ),
-                      child: const Icon(Icons.storage_rounded, size: 20, color: AppTheme.teal),
+                      child: Icon(Icons.storage_rounded, size: 20, color: AppTheme.teal),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -187,7 +187,7 @@ class _PacksPageState extends State<PacksPage> {
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
           child: TextField(
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               prefixIcon: Icon(Icons.search_rounded, color: AppTheme.cyan),
               hintText: 'Find a state or county',
             ),
@@ -209,9 +209,9 @@ class _StatPill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: const Color(0x148FB4FF),
+        color: AppTheme.hairline,
         borderRadius: BorderRadius.circular(99),
-        border: Border.all(color: const Color(0x1F8FB4FF)),
+        border: Border.all(color: AppTheme.hairline),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -219,7 +219,7 @@ class _StatPill extends StatelessWidget {
           Icon(icon, size: 14, color: AppTheme.textSecondary),
           const SizedBox(width: 6),
           Flexible(
-            child: Text(label, style: const TextStyle(fontSize: 12.5, color: AppTheme.textPrimary)),
+            child: Text(label, style: TextStyle(fontSize: 12.5, color: AppTheme.textPrimary)),
           ),
         ],
       ),
@@ -258,7 +258,7 @@ class _PackCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-        side: const BorderSide(color: Color(0x1A8FB4FF)),
+        side: BorderSide(color: AppTheme.hairline),
       ),
       child: child,
     );
@@ -342,7 +342,7 @@ class _PackTile extends StatelessWidget {
               else if (!installed)
                 IconButton(
                   tooltip: 'Save for offline',
-                  icon: const Icon(Icons.download_rounded, color: AppTheme.cyan),
+                  icon: Icon(Icons.download_rounded, color: AppTheme.cyan),
                   onPressed: () => controller.installPack(pack.packId),
                 )
               else

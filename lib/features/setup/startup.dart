@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:provider/provider.dart';
 
 import '../../app.dart';
@@ -25,7 +26,20 @@ class _StartupState extends State<Startup> {
   @override
   void initState() {
     super.initState();
+    _loadAppearance();
     _start();
+  }
+
+  /// Shows the saved theme while the offline catalog is being prepared.
+  Future<void> _loadAppearance() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final spec = AtlasThemeSpec.byId(prefs.getString('theme_id'));
+      final pref = BrightnessPreference.byName(prefs.getString('brightness_pref'));
+      final platform = WidgetsBinding.instance.platformDispatcher.platformBrightness;
+      AppTheme.apply(spec.resolve(resolveBrightness(spec, pref, platform)));
+      if (mounted) setState(() {});
+    } catch (_) {}
   }
 
   Future<void> _start() async {
@@ -52,7 +66,7 @@ class _StartupState extends State<Startup> {
     }
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.dark(),
+      theme: AppTheme.build(AppTheme.palette),
       home: SetupScreen(progress: _progress, error: _error, onRetry: _start),
     );
   }
@@ -96,13 +110,14 @@ class SetupScreen extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 6),
-                    const Text(
+                    Text(
                       'Offline US radio frequencies by state and county',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: AppTheme.textSecondary),
                     ),
                     const SizedBox(height: 28),
                     GlowCard(
+                      frosted: true,
                       padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -111,7 +126,7 @@ class SetupScreen extends StatelessWidget {
                           if (error != null) ...[
                             Row(
                               children: [
-                                const Icon(Icons.error_outline_rounded, color: AppTheme.danger),
+                                Icon(Icons.error_outline_rounded, color: AppTheme.danger),
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: Text('Setup did not finish.', style: text.titleMedium),
@@ -121,7 +136,7 @@ class SetupScreen extends StatelessWidget {
                             const SizedBox(height: 8),
                             Text(
                               error!,
-                              style: const TextStyle(color: AppTheme.textSecondary, fontSize: 13),
+                              style: TextStyle(color: AppTheme.textSecondary, fontSize: 13),
                             ),
                             const SizedBox(height: 16),
                             GradientButton(onPressed: onRetry, label: 'Try again', icon: Icons.refresh_rounded),
@@ -141,9 +156,9 @@ class SetupScreen extends StatelessWidget {
                             const SizedBox(height: 12),
                             GradientProgressBar(value: fraction),
                             const SizedBox(height: 12),
-                            Text(progress!.message, style: const TextStyle(color: AppTheme.textPrimary)),
+                            Text(progress!.message, style: TextStyle(color: AppTheme.textPrimary)),
                             const SizedBox(height: 6),
-                            const Text(
+                            Text(
                               'Setting up every state and county for offline use. This runs once.',
                               style: TextStyle(color: AppTheme.textSecondary, fontSize: 12.5),
                             ),
@@ -166,7 +181,7 @@ class SetupScreen extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 22),
-                    const Wrap(
+                    Wrap(
                       alignment: WrapAlignment.center,
                       spacing: 8,
                       runSpacing: 8,

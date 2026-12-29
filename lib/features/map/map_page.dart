@@ -383,7 +383,7 @@ class _MapPageState extends State<MapPage> {
                             ),
                             width: 32,
                             height: 32,
-                            child: const Icon(
+                            child: Icon(
                               Icons.person_pin_circle,
                               color: AppTheme.amber,
                               size: 32,
@@ -428,7 +428,7 @@ class _MapPageState extends State<MapPage> {
                                 child: GestureDetector(
                                   onTap: () => _openSite(site),
                                   child: Container(
-                                    decoration: const BoxDecoration(
+                                    decoration: BoxDecoration(
                                       color: AppTheme.background,
                                       shape: BoxShape.circle,
                                     ),
@@ -517,7 +517,7 @@ class _CountBubble extends StatelessWidget {
         child: Text(
           text,
           maxLines: 1,
-          style: const TextStyle(color: Color(0xFF03141A), fontSize: 12, fontWeight: FontWeight.w800),
+          style: TextStyle(color: AppTheme.onAccent, fontSize: 12, fontWeight: FontWeight.w800),
         ),
       ),
     );
@@ -546,8 +546,8 @@ class _SelectedChannelBar extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Container(
-          decoration: const BoxDecoration(
-            border: Border(top: BorderSide(color: Color(0x338FB4FF))),
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: AppTheme.hairline)),
           ),
           padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
           child: Row(
@@ -592,7 +592,7 @@ class _SelectedChannelBar extends StatelessWidget {
                       rangeText,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12.5, color: AppTheme.textSecondary),
+                      style: TextStyle(fontSize: 12.5, color: AppTheme.textSecondary),
                     ),
                   ],
                 ),

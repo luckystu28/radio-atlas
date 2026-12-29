@@ -20,6 +20,10 @@ Radio Atlas helps scanner listeners, amateur radio operators, and SDR users find
   <img src="docs/screenshots/presets.png" alt="Radio preset generator" width="23%">
 </p>
 
+<p align="center">
+  <img src="docs/screenshots/1.3.0/themes-grid.png" alt="Explore in all six Radio Atlas themes" width="80%">
+</p>
+
 ## Features
 
 - **Search by state and county**: search by agency, callsign, city, or frequency, filter by service, and save favorites. The SQLite catalog uses WAL mode, composite indexes, FTS5 search, an R-tree, and pagination to handle large datasets.
@@ -27,6 +31,7 @@ Radio Atlas helps scanner listeners, amateur radio operators, and SDR users find
 - **Offline packs**: save a county, a whole state, or your own imported pack. Pause, resume, and delete packs, cache map tiles, and monitor storage usage.
 - **Strict Offline Mode**: block all outbound HTTP requests, including map tiles.
 - **Imports and exports**: import CSV, JSON, CHIRP CSV, and SQLite packs. Generate programming files for handheld radios, scanners, and SDR software.
+- **Glass themes**: choose Sunset Glass, Aqua Glass, Midnight Violet, Ember, AMOLED Black or Daylight in Settings > Appearance. Sunset Glass and Aqua Glass also have light variants. Waves hold still when reduced motion is enabled.
 
 The first launch unpacks the bundled catalog and needs about 400 MB of free storage. Frequency data is a snapshot and may be incomplete or out of date. FCC license records do not include tones, talkgroups, or encryption details. Range rings are estimates; do not rely on the app for emergency communications.
 
