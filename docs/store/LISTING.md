@@ -60,13 +60,13 @@ Radio Atlas is a reference tool. It does not receive or transmit radio signals. 
 | Field | Value |
 | --- | --- |
 | Developer name | Luke Stuart |
-| Support email | `[SUPPORT_EMAIL]` |
+| Support email | `support@appversed.com` |
 | Phone | Leave blank, or use `[SUPPORT_PHONE]` if desired |
-| Website | https://github.com/luckystu28/radio-atlas |
+| Website | https://appversed.com/radio-atlas/ |
 | Support / issue tracker | https://github.com/luckystu28/radio-atlas/issues |
-| Privacy policy URL | `[PRIVACY_POLICY_URL]` |
+| Privacy policy URL | https://appversed.com/radio-atlas/privacy.html |
 
-The privacy policy is prepared in `docs/privacy.html` and `docs/privacy.md`. If the project later enables GitHub Pages from the `docs` folder, the expected URL is `https://luckystu28.github.io/radio-atlas/privacy.html`. GitHub Pages has not been enabled. Replace `[SUPPORT_EMAIL]` in both privacy policy files and in this document before publishing. Google Play requires the privacy policy to be available at a public URL.
+The privacy policy is prepared in `docs/privacy.html` and `docs/privacy.md`, and is available on the App Versed website at https://appversed.com/radio-atlas/privacy.html. The Radio Atlas product page is at https://appversed.com/radio-atlas/.
 
 ## Store graphics
 
@@ -84,7 +84,7 @@ Reference: [Google Play Data safety guidance](https://support.google.com/googlep
 
 | Question | Proposed answer |
 | --- | --- |
-| Privacy policy | `[PRIVACY_POLICY_URL]` |
+| Privacy policy | https://appversed.com/radio-atlas/privacy.html |
 | Does your app collect or share any of the required user data types? | **No**, on the basis described below. The developer collects no user data. See the map tile note before submitting. |
 | Location: approximate location | Not collected by the developer. Optional coarse location is processed ephemerally in memory on the device. |
 | Location: precise location | Not collected by the developer. Optional fine location is processed ephemerally in memory on the device. |
@@ -126,7 +126,7 @@ Exports made through the system file picker are specific user-initiated transfer
 
 ## Content rating (IARC)
 
-Category: **Utility, Productivity, Communication, or Other** (not a game). Use `[SUPPORT_EMAIL]` for the IARC contact email.
+Category: **Utility, Productivity, Communication, or Other** (not a game). Use `support@appversed.com` for the IARC contact email.
 
 Expected rating: **ESRB Everyone / PEGI 3**, subject to the rating issued by IARC.
 

@@ -76,7 +76,7 @@ If Radio Atlas changes how it handles information, this policy will be updated a
 
 ## Contact
 
-- Email: [SUPPORT_EMAIL]
+- Email: [support@appversed.com](mailto:support@appversed.com)
 - GitHub Issues: [https://github.com/luckystu28/radio-atlas/issues](https://github.com/luckystu28/radio-atlas/issues)
 
 GitHub Issues are public. Please do not post personal information there.
