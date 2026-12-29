@@ -51,11 +51,9 @@ class AppController extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       strictOffline = prefs.getBool('strict_offline') ?? false;
-      final savedStyle = prefs.getString('map_style');
-      mapStyleIsAuto = savedStyle == null;
+      mapStyle = MapStyle.byName(prefs.getString('map_style'));
       themeId = prefs.getString('theme_id') ?? AtlasThemeSpec.sunset.id;
       brightnessPreference = BrightnessPreference.byName(prefs.getString('brightness_pref'));
-      mapStyle = mapStyleIsAuto ? defaultMapStyleFor(themeBrightness) : MapStyle.byName(savedStyle);
     } catch (_) {
       strictOffline = false;
     }
@@ -229,10 +227,8 @@ class AppController extends ChangeNotifier {
 
   // --- map ------------------------------------------------------------------
 
+  /// Topo until the user picks another style, independent of the app theme.
   MapStyle mapStyle = MapStyle.topo;
-
-  /// True while the user has not picked a map style, so it follows the theme.
-  bool mapStyleIsAuto = true;
 
   // --- appearance -----------------------------------------------------------
 
@@ -249,12 +245,8 @@ class AppController extends ChangeNotifier {
 
   AtlasPalette get activePalette => themeSpec.resolve(themeBrightness);
 
-  static MapStyle defaultMapStyleFor(Brightness brightness) =>
-      brightness == Brightness.light ? MapStyle.street : MapStyle.dark;
-
   void applyTheme() {
     AppTheme.apply(activePalette);
-    if (mapStyleIsAuto) mapStyle = defaultMapStyleFor(themeBrightness);
   }
 
   Future<void> setTheme(String id) async {
@@ -297,7 +289,6 @@ class AppController extends ChangeNotifier {
 
   Future<void> setMapStyle(MapStyle style) async {
     mapStyle = style;
-    mapStyleIsAuto = false;
     notifyListeners();
     try {
       final prefs = await SharedPreferences.getInstance();

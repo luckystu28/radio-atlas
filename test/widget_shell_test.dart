@@ -132,12 +132,16 @@ void main() {
     // The camera jumped to Sussex County, Delaware.
     expect(controller.mapCenter!.latitude, closeTo(38.7, 0.3));
     expect(controller.mapCenter!.longitude, closeTo(-75.4, 0.4));
-    // Dark themes default to the dark basemap until a style is picked.
-    expect(controller.mapStyle.name, 'dark');
-    expect(find.textContaining('Esri'), findsWidgets);
+    // Topo remains the default until a style is picked.
+    expect(controller.mapStyle.name, 'topo');
+    expect(find.textContaining('USGS'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.layers));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Satellite'));
+    // The text inside the menu item does not itself receive hit tests.
+    await tester.tap(find.ancestor(
+      of: find.text('Satellite'),
+      matching: find.byWidgetPredicate((w) => w is CheckedPopupMenuItem),
+    ));
     await tester.pumpAndSettle();
     expect(controller.mapStyle.name, 'satellite');
     expect(find.textContaining('Maxar'), findsOneWidget);

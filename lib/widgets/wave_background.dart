@@ -95,7 +95,9 @@ class _WaveGradientBackgroundState extends State<WaveGradientBackground>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    final fg = state == AppLifecycleState.resumed || state == AppLifecycleState.inactive;
+    // Only animate while the app is active; inactive covers the notification
+    // shade and the app switcher.
+    final fg = state == AppLifecycleState.resumed;
     if (fg != _foreground && mounted) setState(() => _foreground = fg);
   }
 
@@ -192,6 +194,9 @@ const double _stillPhase = 0.0;
 double _phase(Animation<double> animation, bool still) =>
     still ? _stillPhase : animation.value * 2 * math.pi;
 
+/// Wave amplitude shared by the shader and the painter fallback, in ridge widths.
+const double glassWaveAmplitude = 0.10;
+
 /// Ridge width in logical pixels: broad, gentle glass bands.
 double ridgeWidthFor(double width) {
   // About 5-6 broad bands across a phone-width panel.
@@ -270,7 +275,7 @@ class ShaderGlassPainter extends CustomPainter {
     f(size.height);
     f(_phase(animation, still));
     f(ridgeWidthFor(size.width));
-    f(0.10); // amplitude in ridge widths
+    f(glassWaveAmplitude);
     f(dpr);
     f(wave.highlightStrength);
     f(wave.grooveStrength);
@@ -338,7 +343,7 @@ class FlutedGlassPainter extends CustomPainter {
     final wave = palette.wave;
     final phase = _phase(animation, still);
     final ridge = ridgeWidthFor(size.width);
-    final amp = ridge * 0.10; // gentle wave in px
+    final amp = ridge * glassWaveAmplitude; // gentle wave in px
 
     // Base gradient.
     canvas.drawRect(
@@ -377,7 +382,7 @@ class FlutedGlassPainter extends CustomPainter {
         for (var r = 0; r <= rows; r++) {
           final py = size.height * r / rows;
           final yn = py / size.height;
-          final d = _disp(yn, phase, 1.0, size.height / size.width) * ridge;
+          final d = _disp(yn, phase, amp / ridge, size.height / size.width) * ridge;
           final x0 = (k + sIdx / strips) * ridge - d;
           final x1 = (k + (sIdx + 1) / strips) * ridge - d;
           left.add(Offset(x0 - 0.3, py));

@@ -79,7 +79,7 @@ void main() {
     expect(AtlasThemeSpec.amoled.dark!.background, const Color(0xFF000000));
   });
 
-  test('service colours stay readable on light themes', () {
+  test('service chips meet WCAG AA in every theme and brightness', () {
     const services = [
       'Public Safety',
       'Amateur/Ham',
@@ -90,16 +90,28 @@ void main() {
       'NOAA Weather',
       'Business/Industrial',
       'CB/MURS',
+      'Other',
     ];
-    for (final (name, p) in allPalettes().where((e) => !e.$2.isDark)) {
+    final failures = <String>[];
+    for (final (name, p) in allPalettes()) {
       AppTheme.apply(p);
       for (final s in services) {
-        // Chips draw the colour over a 14% tint of itself on the card.
+        // Check the chip's 14% tint across the whole frequency-tile gradient,
+        // as well as on the card.
         final c = serviceColor(s);
-        final bg = Color.alphaBlend(c.withValues(alpha: 0.14), p.card);
-        expect(contrast(c, bg), greaterThanOrEqualTo(4.5), reason: '$name $s');
+        var minimum = double.infinity;
+        final backings = [
+          p.card,
+          for (var i = 0; i <= 100; i++) Color.lerp(p.tileTop, p.tileBottom, i / 100)!,
+        ];
+        for (final backing in backings) {
+          final bg = Color.alphaBlend(c.withValues(alpha: 0.14), backing);
+          minimum = math.min(minimum, contrast(Color.alphaBlend(c, bg), bg));
+        }
+        if (minimum < 4.5) failures.add('$name $s: ${minimum.toStringAsFixed(2)}:1');
       }
     }
+    expect(failures, isEmpty, reason: failures.join('\n'));
   });
 
   testWidgets('glass wave renders with the shader and honours reduced motion', (tester) async {
@@ -157,7 +169,7 @@ void main() {
     expect(ridgeWidthFor(1600), 100);
   });
 
-  testWidgets('theme picker switches theme instantly, persists it, and map style follows', (tester) async {
+  testWidgets('theme picker switches theme instantly and persists it, keeping the Topo map default', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final root = Directory.systemTemp.createTempSync('radio_atlas_theme');
     addTearDown(() {
@@ -167,7 +179,8 @@ void main() {
     final controller = AppController(await realServices(db, root, states: ['PA']));
     await controller.init();
     expect(controller.themeId, 'sunset');
-    expect(controller.mapStyleIsAuto, isTrue);
+    expect(controller.mapStyle, MapStyle.topo);
+    expect((await SharedPreferences.getInstance()).getString('map_style'), isNull);
 
     phone(tester);
     await tester.pumpWidget(
@@ -184,7 +197,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     expect(controller.themeId, 'daylight');
     expect(AppTheme.palette.brightness, Brightness.light);
-    expect(controller.mapStyle, MapStyle.street);
+    expect(controller.mapStyle, MapStyle.topo);
     final scaffold = tester.widget<MaterialApp>(find.byType(MaterialApp));
     expect(scaffold.theme!.brightness, Brightness.light);
     final prefs = await SharedPreferences.getInstance();
@@ -206,18 +219,31 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     expect(controller.themeId, 'aqua');
     expect(AppTheme.palette.brightness, Brightness.dark);
-    expect(controller.mapStyle, MapStyle.dark);
+    expect(controller.mapStyle, MapStyle.topo);
 
     await tester.tap(find.text('Always light'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
     expect(AppTheme.palette.brightness, Brightness.light);
 
+    expect(controller.mapStyle, MapStyle.topo);
+    expect(prefs.getString('map_style'), isNull);
+
     // Reload from preferences.
     final again = AppController(await realServices(AppDatabase.memory(), root, states: ['PA']));
     await again.init();
     expect(again.themeId, 'aqua');
     expect(again.brightnessPreference, BrightnessPreference.light);
+    expect(again.mapStyle, MapStyle.topo);
+
+    // Explicit choices survive theme changes and reloads.
+    await controller.setMapStyle(MapStyle.street);
+    await controller.setTheme('ember');
+    await controller.setTheme('daylight');
+    expect(controller.mapStyle, MapStyle.street);
+    final chosen = AppController(await realServices(AppDatabase.memory(), root, states: ['PA']));
+    await chosen.init();
+    expect(chosen.mapStyle, MapStyle.street);
 
     await tester.pumpWidget(const SizedBox());
     db.close();

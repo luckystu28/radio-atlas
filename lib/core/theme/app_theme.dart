@@ -329,6 +329,10 @@ Color serviceColor(String serviceType) {
   final color = _serviceColor(serviceType);
   // The category colours are tuned for dark surfaces; darken them on light
   // themes so chip text keeps WCAG AA contrast.
+  if (AppTheme.palette.isDark && serviceType == 'Marine') {
+    // A lighter blue keeps Marine chip text above WCAG AA on dark tiles.
+    return const Color(0xFF7AAAFF);
+  }
   if (!AppTheme.palette.isDark) {
     final hsl = HSLColor.fromColor(color);
     return hsl.withLightness((hsl.lightness * 0.42).clamp(0.0, 0.34)).withSaturation(
