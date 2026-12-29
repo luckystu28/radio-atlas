@@ -1,0 +1,37 @@
+# Data sources
+
+Radio Atlas 1.2.0 bundles catalog version **2026.12.20** in `assets/catalog/`, containing 947,531 frequency records. The data is filtered, normalized, assigned to counties, and compressed by [tools/catalog/build_catalog.py](tools/catalog/build_catalog.py). None of these organizations endorses Radio Atlas.
+
+Works of the US federal government are generally in the public domain in the United States (17 U.S.C. § 105). See the linked terms of each agency below.
+
+| Source | Records | Contributes | License / terms |
+| --- | ---: | --- | --- |
+| [FCC Universal Licensing System](https://www.fcc.gov/uls) | 887,183 | Active private land mobile and coastal licenses: public safety, business, aviation, and marine stations | US government work, public domain. [FCC copyright policy](https://www.fcc.gov/about-fcc/copyright) |
+| [FCC FM query](https://transition.fcc.gov/fcc-bin/fmq) and [AM query](https://transition.fcc.gov/fcc-bin/amq) | 26,141 | Licensed FM and AM broadcast stations, translators, and low-power FM | US government work, public domain. [FCC copyright policy](https://www.fcc.gov/about-fcc/copyright) |
+| [OurAirports](https://ourairports.com/data/) | 15,061 | Airport, tower, ATIS, and navigation beacon frequencies | Public domain, as stated on the [OurAirports data page](https://ourairports.com/data/) |
+| [HearHam](https://hearham.com/repeaters) | 12,444 | Operational amateur radio repeaters and nodes, including modes, offsets, and tones where available | HearHam states that its listing is "Free to use and free to use in your application" and that its JSON API can be downloaded for offline or online applications. See [HearHam repeater listing](https://hearham.com/repeaters) and [HearHam terms](https://hearham.com/terms) |
+| [NOAA / National Weather Service](https://www.weather.gov/nwr/) | 6,447 | NOAA Weather Radio transmitters and the counties each one serves | US government work, public domain. [NWS disclaimer](https://www.weather.gov/disclaimer) |
+| Nationwide allocations | 255 | FRS, GMRS, MURS, CB, weather, and aviation channels; public safety interoperability channels; US marine VHF channels | See the individual sources below |
+| [US Census Bureau](https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html) | — | 2021 county gazetteer and cartographic boundary files: state and county names, FIPS codes, centers, and boundaries | US government work, public domain. [USA.gov government copyright](https://www.usa.gov/government-copyright) |
+
+## Nationwide allocations
+
+- **FCC Part 95 and other standard allocations**: [47 CFR Part 95](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-D/part-95) provides FRS, GMRS, MURS, and CB channels. Standard NOAA Weather Radio and aviation channels are also included. Federal regulations are public domain; see [FCC copyright policy](https://www.fcc.gov/about-fcc/copyright).
+- **National Interoperability Field Operations Guide (NIFOG) 1.6.1A**: US Department of Homeland Security / CISA interoperability channels. [DHS field operations guides](https://www.dhs.gov/publication/fog-documents); [USA.gov government copyright](https://www.usa.gov/government-copyright).
+- **US Coast Guard marine VHF channels**: channel numbers and frequencies from the US Coast Guard, read from the table published by [MarineWaypoints.com](https://www.marinewaypoints.com/). Official reference: [US Coast Guard Navigation Center](https://www.navcen.uscg.gov/). See [USA.gov government copyright](https://www.usa.gov/government-copyright).
+
+## Maps
+
+Map tiles are loaded while the app is in use or cached on the user's device. They are not included in this repository's catalog.
+
+- **USGS Topo**: [USGS National Map](https://www.usgs.gov/programs/national-geospatial-program/national-map), the default map and the source used for offline pack downloads. [USGS copyrights and credits](https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits).
+- **Esri Street, Dark, and Satellite**: [Esri](https://www.esri.com/), subject to [Esri terms of use](https://www.esri.com/en-us/legal/terms/full-master-agreement).
+
+## Fonts
+
+- **Inter**: Copyright 2016 The Inter Project Authors. SIL Open Font License 1.1; see [assets/fonts/Inter-OFL.txt](assets/fonts/Inter-OFL.txt).
+- **JetBrains Mono**: Copyright 2020 The JetBrains Mono Project Authors. SIL Open Font License 1.1; see [assets/fonts/JetBrainsMono-OFL.txt](assets/fonts/JetBrainsMono-OFL.txt).
+
+## Reuse
+
+The GPL-3.0 license for Radio Atlas covers the project's software. Third-party data and assets remain under the licenses and terms listed above. If you redistribute the catalog, retain attribution to these sources. Data that users import themselves is the user's responsibility and is not part of this repository.

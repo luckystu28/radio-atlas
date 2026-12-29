@@ -1,0 +1,76 @@
+name: Bug report
+description: Report a problem with Radio Atlas
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a problem. Please search existing issues first and remove personal information, such as your precise location, from attachments.
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      description: Phone or tablet make and model, or emulator name.
+      placeholder: Google Pixel 8
+    validations:
+      required: true
+  - type: input
+    id: android-version
+    attributes:
+      label: Android version
+      description: Include the Android version (or iOS version if applicable).
+      placeholder: Android 15
+    validations:
+      required: true
+  - type: input
+    id: app-version
+    attributes:
+      label: App version
+      description: The Radio Atlas version and build number.
+      placeholder: 1.2.0+3
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      value: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Describe what happened and include any error message.
+    validations:
+      required: true
+  - type: dropdown
+    id: connectivity
+    attributes:
+      label: Connectivity
+      options:
+        - Online
+        - Offline
+        - Strict Offline Mode
+        - Both online and offline
+        - Not sure
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: Drag and drop screenshots or a screen recording here, if available.
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional context
+      description: Any other details or logs that may help.

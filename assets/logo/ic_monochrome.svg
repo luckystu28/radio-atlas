@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1B2A5C"/>
+      <stop offset="0.55" stop-color="#101A3A"/>
+      <stop offset="1" stop-color="#070C1E"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.42" r="0.5">
+      <stop offset="0" stop-color="#3FE0D0" stop-opacity="0.38"/>
+      <stop offset="0.6" stop-color="#4C7DFF" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#4C7DFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="pin" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5CF2DF"/>
+      <stop offset="0.5" stop-color="#35C6F4"/>
+      <stop offset="1" stop-color="#6C7BFF"/>
+    </linearGradient>
+    <linearGradient id="wave" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#3FE0D0"/>
+      <stop offset="0.5" stop-color="#5AB8FF"/>
+      <stop offset="1" stop-color="#A78BFA"/>
+    </linearGradient>
+    <linearGradient id="ground" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#3FE0D0" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#5AB8FF" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#A78BFA" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="round"><rect x="0" y="0" width="1024" height="1024" rx="230" ry="230"/></clipPath>
+  </defs><g transform="translate(512 512) scale(0.7) translate(-512 -540)">
+    <!-- signal arcs, left -->
+    <g fill="none" stroke="#FFFFFF" stroke-linecap="round">
+      <path d="M392 352 A170 170 0 0 0 392 592" stroke-width="34" />
+      <path d="M318 296 A262 262 0 0 0 318 648" stroke-width="30" />
+      <path d="M246 240 A352 352 0 0 0 246 704" stroke-width="26" />
+      <!-- signal arcs, right -->
+      <path d="M632 352 A170 170 0 0 1 632 592" stroke-width="34" />
+      <path d="M706 296 A262 262 0 0 1 706 648" stroke-width="30" />
+      <path d="M778 240 A352 352 0 0 1 778 704" stroke-width="26" />
+    </g>
+    <!-- map pin -->
+    <path d="M512 812 C512 812 372 640 372 500 A140 140 0 1 1 652 500 C652 640 512 812 512 812 Z"
+          fill="#FFFFFF"/>
+    <circle cx="512" cy="496" r="62" fill="#000000"/>
+    <circle cx="512" cy="496" r="26" fill="#FFFFFF"/>
+    <!-- ground wave line -->
+    <path d="M196 872 C262 872 276 848 336 848 C396 848 410 896 470 896 C530 896 544 848 604 848 C664 848 678 896 738 896 C782 896 800 880 828 872" fill="none" stroke="#FFFFFF" stroke-width="16" stroke-linecap="round"/>
+  </g></svg>

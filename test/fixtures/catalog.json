@@ -1,0 +1,311 @@
+{
+  "version": "1.0.0",
+  "states": [
+    {
+      "code": "AL",
+      "name": "Alabama",
+      "fips": "01",
+      "sample_available": false
+    },
+    {
+      "code": "AK",
+      "name": "Alaska",
+      "fips": "02",
+      "sample_available": false
+    },
+    {
+      "code": "AZ",
+      "name": "Arizona",
+      "fips": "04",
+      "sample_available": true
+    },
+    {
+      "code": "AR",
+      "name": "Arkansas",
+      "fips": "05",
+      "sample_available": false
+    },
+    {
+      "code": "CA",
+      "name": "California",
+      "fips": "06",
+      "sample_available": true
+    },
+    {
+      "code": "CO",
+      "name": "Colorado",
+      "fips": "08",
+      "sample_available": true
+    },
+    {
+      "code": "CT",
+      "name": "Connecticut",
+      "fips": "09",
+      "sample_available": false
+    },
+    {
+      "code": "DE",
+      "name": "Delaware",
+      "fips": "10",
+      "sample_available": false
+    },
+    {
+      "code": "DC",
+      "name": "District of Columbia",
+      "fips": "11",
+      "sample_available": false
+    },
+    {
+      "code": "FL",
+      "name": "Florida",
+      "fips": "12",
+      "sample_available": true
+    },
+    {
+      "code": "GA",
+      "name": "Georgia",
+      "fips": "13",
+      "sample_available": true
+    },
+    {
+      "code": "HI",
+      "name": "Hawaii",
+      "fips": "15",
+      "sample_available": false
+    },
+    {
+      "code": "ID",
+      "name": "Idaho",
+      "fips": "16",
+      "sample_available": false
+    },
+    {
+      "code": "IL",
+      "name": "Illinois",
+      "fips": "17",
+      "sample_available": true
+    },
+    {
+      "code": "IN",
+      "name": "Indiana",
+      "fips": "18",
+      "sample_available": false
+    },
+    {
+      "code": "IA",
+      "name": "Iowa",
+      "fips": "19",
+      "sample_available": false
+    },
+    {
+      "code": "KS",
+      "name": "Kansas",
+      "fips": "20",
+      "sample_available": false
+    },
+    {
+      "code": "KY",
+      "name": "Kentucky",
+      "fips": "21",
+      "sample_available": false
+    },
+    {
+      "code": "LA",
+      "name": "Louisiana",
+      "fips": "22",
+      "sample_available": false
+    },
+    {
+      "code": "ME",
+      "name": "Maine",
+      "fips": "23",
+      "sample_available": false
+    },
+    {
+      "code": "MD",
+      "name": "Maryland",
+      "fips": "24",
+      "sample_available": false
+    },
+    {
+      "code": "MA",
+      "name": "Massachusetts",
+      "fips": "25",
+      "sample_available": true
+    },
+    {
+      "code": "MI",
+      "name": "Michigan",
+      "fips": "26",
+      "sample_available": false
+    },
+    {
+      "code": "MN",
+      "name": "Minnesota",
+      "fips": "27",
+      "sample_available": false
+    },
+    {
+      "code": "MS",
+      "name": "Mississippi",
+      "fips": "28",
+      "sample_available": false
+    },
+    {
+      "code": "MO",
+      "name": "Missouri",
+      "fips": "29",
+      "sample_available": false
+    },
+    {
+      "code": "MT",
+      "name": "Montana",
+      "fips": "30",
+      "sample_available": false
+    },
+    {
+      "code": "NE",
+      "name": "Nebraska",
+      "fips": "31",
+      "sample_available": false
+    },
+    {
+      "code": "NV",
+      "name": "Nevada",
+      "fips": "32",
+      "sample_available": true
+    },
+    {
+      "code": "NH",
+      "name": "New Hampshire",
+      "fips": "33",
+      "sample_available": false
+    },
+    {
+      "code": "NJ",
+      "name": "New Jersey",
+      "fips": "34",
+      "sample_available": false
+    },
+    {
+      "code": "NM",
+      "name": "New Mexico",
+      "fips": "35",
+      "sample_available": false
+    },
+    {
+      "code": "NY",
+      "name": "New York",
+      "fips": "36",
+      "sample_available": true
+    },
+    {
+      "code": "NC",
+      "name": "North Carolina",
+      "fips": "37",
+      "sample_available": false
+    },
+    {
+      "code": "ND",
+      "name": "North Dakota",
+      "fips": "38",
+      "sample_available": false
+    },
+    {
+      "code": "OH",
+      "name": "Ohio",
+      "fips": "39",
+      "sample_available": false
+    },
+    {
+      "code": "OK",
+      "name": "Oklahoma",
+      "fips": "40",
+      "sample_available": false
+    },
+    {
+      "code": "OR",
+      "name": "Oregon",
+      "fips": "41",
+      "sample_available": true
+    },
+    {
+      "code": "PA",
+      "name": "Pennsylvania",
+      "fips": "42",
+      "sample_available": true
+    },
+    {
+      "code": "RI",
+      "name": "Rhode Island",
+      "fips": "44",
+      "sample_available": false
+    },
+    {
+      "code": "SC",
+      "name": "South Carolina",
+      "fips": "45",
+      "sample_available": false
+    },
+    {
+      "code": "SD",
+      "name": "South Dakota",
+      "fips": "46",
+      "sample_available": false
+    },
+    {
+      "code": "TN",
+      "name": "Tennessee",
+      "fips": "47",
+      "sample_available": false
+    },
+    {
+      "code": "TX",
+      "name": "Texas",
+      "fips": "48",
+      "sample_available": true
+    },
+    {
+      "code": "UT",
+      "name": "Utah",
+      "fips": "49",
+      "sample_available": false
+    },
+    {
+      "code": "VT",
+      "name": "Vermont",
+      "fips": "50",
+      "sample_available": false
+    },
+    {
+      "code": "VA",
+      "name": "Virginia",
+      "fips": "51",
+      "sample_available": false
+    },
+    {
+      "code": "WA",
+      "name": "Washington",
+      "fips": "53",
+      "sample_available": true
+    },
+    {
+      "code": "WV",
+      "name": "West Virginia",
+      "fips": "54",
+      "sample_available": false
+    },
+    {
+      "code": "WI",
+      "name": "Wisconsin",
+      "fips": "55",
+      "sample_available": false
+    },
+    {
+      "code": "WY",
+      "name": "Wyoming",
+      "fips": "56",
+      "sample_available": false
+    }
+  ]
+}

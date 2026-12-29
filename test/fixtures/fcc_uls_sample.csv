@@ -1,0 +1,13 @@
+call_sign|frequency_mhz|emission|lat|lon|erp_watts|haat_m|state|county|county_fips|licensee|service
+WQCA500|151.6250|NFM|34.08686|-118.21333|35|25|CA|Los Angeles|06037|Los Angeles Transit / Utilities|Business/Industrial
+|156.8000|NFM|34.06484|-118.22512|25|35|CA|Los Angeles|06037|US Coast Guard / Port Authority|Marine
+KCA1010|154.2500|NFM|32.70872|-117.18543|75|45|CA|San Diego|06073|San Diego County|Public Safety
+KCA1011|154.3700|NFM|32.76693|-117.20739|100|90|CA|San Diego|06073|San Diego County|Public Safety
+KCA1012|155.0100|NFM|32.70780|-117.11484|50|30|CA|San Diego|06073|San Diego County|Public Safety
+WQCA201|453.7500|P25|32.72723|-117.20103|120|110|CA|San Diego|06073|City of San Diego|Public Safety
+WQCA301|851.2625|P25|32.70506|-117.13324|80|140|CA|San Diego|06073|CA Statewide Interop|Public Safety
+W1CAR|145.2300|FM|32.74174|-117.17959|50|200|CA|San Diego|06073|San Diego Amateur Radio Club|Amateur/Ham
+K1CAU|443.5000|DMR|32.72130|-117.15939|40|150|CA|San Diego|06073|San Diego UHF Society|Amateur/Ham
+KXI11|162.4250|NFM|32.73983|-117.22389|300|200|CA|San Diego|06073|NOAA / NWS|NOAA Weather
+KSAN|121.9000|AM|32.71167|-117.14157|25|20|CA|San Diego|06073|FAA / Airport Authority|Aviation
+KBCAFM|89.9000|WFM|32.65014|-117.13948|6000|120|CA|San Diego|06073|San Diego Broadcasting|Broadcast FM/AM

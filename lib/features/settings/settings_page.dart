@@ -1,0 +1,263 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../../app_controller.dart';
+import '../../core/theme/app_theme.dart';
+import '../../widgets/ui_kit.dart';
+import '../../widgets/wave_background.dart';
+import '../presets/presets_page.dart';
+
+class SettingsPage extends StatefulWidget {
+  const SettingsPage({super.key});
+
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  String? _status;
+  bool _failed = false;
+
+  Future<void> _import() async {
+    final file = await FilePicker.pickFile(
+      type: FileType.custom,
+      allowedExtensions: const ['csv', 'json', 'sqlite', 'db', 'txt'],
+    );
+    if (file == null) return;
+    if (!mounted) return;
+    final controller = context.read<AppController>();
+    try {
+      final name = file.name;
+      final path = file.path;
+      late final int inserted;
+      if (name.toLowerCase().endsWith('.sqlite') || name.toLowerCase().endsWith('.db')) {
+        if (path == null) {
+          throw const FormatException('SQLite import needs a local file path');
+        }
+        inserted = await controller.importSqlite(path);
+      } else {
+        final bytes = path != null ? await File(path).readAsBytes() : await file.readAsBytes();
+        inserted = await controller.importText(utf8.decode(bytes), filename: name);
+      }
+      setState(() {
+        _failed = false;
+        _status = 'Imported $inserted records from $name';
+      });
+    } catch (e) {
+      setState(() {
+        _failed = true;
+        _status = 'Import failed: $e';
+      });
+    }
+  }
+
+  static const _sources = [
+    (Icons.badge_outlined, 'FCC licence database (ULS)', 'Public safety, business, aviation and marine stations'),
+    (Icons.radio_outlined, 'FCC FM and AM queries', 'Licensed broadcast stations, translators and low-power FM'),
+    (Icons.thunderstorm_outlined, 'NOAA/NWS', 'Weather Radio transmitters and the counties each one serves'),
+    (Icons.flight_outlined, 'OurAirports', 'Airport, tower, ATIS and beacon frequencies (public domain)'),
+    (Icons.cell_tower_outlined, 'HearHam.com', 'Community-run list of ham repeaters and nodes'),
+    (Icons.shield_outlined, 'FCC Part 95, CISA NIFOG, US Coast Guard', 'FRS, GMRS, MURS, CB, interoperability and marine channels'),
+    (Icons.map_outlined, 'US Census Bureau', 'States and counties'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = context.watch<AppController>();
+    return Scaffold(
+      appBar: const WaveAppBar(title: 'Import & Settings', showLogo: true),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 28),
+        children: [
+          _Group(
+            child: SwitchListTile(
+              secondary: Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: (controller.strictOffline ? AppTheme.amber : AppTheme.teal).withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  controller.strictOffline ? Icons.cloud_off_rounded : Icons.cloud_queue_rounded,
+                  color: controller.strictOffline ? AppTheme.amber : AppTheme.teal,
+                ),
+              ),
+              title: const Text('Strict Offline Mode (Zero API Calls)', style: TextStyle(fontWeight: FontWeight.w600)),
+              subtitle: const Text(
+                'Blocks map tiles, pack tile downloads, and every outbound HTTP request.',
+                style: TextStyle(color: AppTheme.textSecondary),
+              ),
+              value: controller.strictOffline,
+              onChanged: controller.setStrictOffline,
+            ),
+          ),
+          const SectionLabel('Data & presets', padding: EdgeInsets.fromLTRB(8, 20, 8, 8)),
+          _Group(
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const _IconBadge(icon: Icons.file_open_rounded, color: AppTheme.cyan),
+                  title: const Text('Custom importer', style: TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: const Text(
+                    'CSV, JSON, CHIRP CSV, or SQLite frequency packs. RadioReference and FCC ULS columns auto-map.',
+                    style: TextStyle(color: AppTheme.textSecondary),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: GradientButton(onPressed: _import, label: 'Import', icon: Icons.upload_file_rounded),
+                  ),
+                ),
+                const Divider(),
+                ListTile(
+                  leading: const _IconBadge(icon: Icons.tune_rounded, color: AppTheme.violet),
+                  title: const Text('Radio preset generator', style: TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: const Text(
+                    'Export CHIRP, Uniden, Whistler, DMR, and SDR files offline.',
+                    style: TextStyle(color: AppTheme.textSecondary),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(builder: (_) => const PresetsPage()),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+          if (_status != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(
+                  color: (_failed ? AppTheme.danger : AppTheme.teal).withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: (_failed ? AppTheme.danger : AppTheme.teal).withValues(alpha: 0.4)),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      _failed ? Icons.error_outline_rounded : Icons.check_circle_outline_rounded,
+                      color: _failed ? AppTheme.danger : AppTheme.teal,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text(_status!)),
+                  ],
+                ),
+              ),
+            ),
+          const SectionLabel('Built-in data', padding: EdgeInsets.fromLTRB(8, 20, 8, 8)),
+          _Group(
+            child: Column(
+              children: [
+                for (var i = 0; i < _sources.length; i++) ...[
+                  if (i > 0) const Divider(indent: 64),
+                  ListTile(
+                    leading: _IconBadge(icon: _sources[i].$1, color: AppTheme.textSecondary, small: true),
+                    title: Text(_sources[i].$2, style: const TextStyle(fontWeight: FontWeight.w500)),
+                    subtitle: Text(_sources[i].$3, style: const TextStyle(color: AppTheme.textSecondary)),
+                  ),
+                ],
+                const Divider(indent: 64),
+                ListTile(
+                  leading: const _IconBadge(icon: Icons.event_outlined, color: AppTheme.textSecondary, small: true),
+                  title: Text('Data date ${controller.services.index.version}'),
+                  subtitle: const Text(
+                    'FCC licences do not list tones, talkgroups or encryption, so those are blank for licensed channels.',
+                    style: TextStyle(color: AppTheme.textSecondary),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SectionLabel('About', padding: EdgeInsets.fromLTRB(8, 20, 8, 8)),
+          GlowCard(
+            padding: EdgeInsets.zero,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(AppTheme.radiusLg - 1),
+              child: WaveGradientBackground(
+                intensity: 0.8,
+                waveAlignment: 0.8,
+                child: Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Row(
+                    children: [
+                      const AppLogo(size: 64, glow: true),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Radio Atlas', style: Theme.of(context).textTheme.titleLarge),
+                            const SizedBox(height: 2),
+                            Text('Version $appVersion', style: AppTheme.mono(size: 12.5, color: AppTheme.teal)),
+                            const SizedBox(height: 6),
+                            const Text(
+                              'Offline-first US radio frequency explorer with county packs, maps and estimated range.',
+                              style: TextStyle(color: AppTheme.textSecondary, fontSize: 12.5),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+const appVersion = '1.2.0';
+
+class _Group extends StatelessWidget {
+  const _Group({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppTheme.card,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+        side: const BorderSide(color: Color(0x1A8FB4FF)),
+      ),
+      child: child,
+    );
+  }
+}
+
+class _IconBadge extends StatelessWidget {
+  const _IconBadge({required this.icon, required this.color, this.small = false});
+  final IconData icon;
+  final Color color;
+  final bool small;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = small ? 34.0 : 40.0;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.13),
+        borderRadius: BorderRadius.circular(small ? 10 : 12),
+      ),
+      child: Icon(icon, size: small ? 18 : 21, color: color),
+    );
+  }
+}

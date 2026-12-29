@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1B2A5C"/>
+      <stop offset="0.55" stop-color="#101A3A"/>
+      <stop offset="1" stop-color="#070C1E"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.42" r="0.5">
+      <stop offset="0" stop-color="#3FE0D0" stop-opacity="0.38"/>
+      <stop offset="0.6" stop-color="#4C7DFF" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#4C7DFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="pin" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5CF2DF"/>
+      <stop offset="0.5" stop-color="#35C6F4"/>
+      <stop offset="1" stop-color="#6C7BFF"/>
+    </linearGradient>
+    <linearGradient id="wave" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#3FE0D0"/>
+      <stop offset="0.5" stop-color="#5AB8FF"/>
+      <stop offset="1" stop-color="#A78BFA"/>
+    </linearGradient>
+    <linearGradient id="ground" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#3FE0D0" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#5AB8FF" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#A78BFA" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="round"><rect x="0" y="0" width="1024" height="1024" rx="230" ry="230"/></clipPath>
+  </defs><rect width="1024" height="1024" fill="url(#bg)"/>
+    <rect width="1024" height="1024" fill="url(#glow)"/>
+    <!-- faint atlas graticule -->
+    <g fill="none" stroke="#8FB4FF" stroke-opacity="0.10" stroke-width="6">
+      <ellipse cx="512" cy="470" rx="400" ry="400"/>
+      <ellipse cx="512" cy="470" rx="250" ry="400"/>
+      <ellipse cx="512" cy="470" rx="90" ry="400"/>
+      <path d="M112 470 H912"/>
+      <path d="M150 300 Q512 220 874 300"/>
+      <path d="M150 640 Q512 720 874 640"/>
+    </g></svg>

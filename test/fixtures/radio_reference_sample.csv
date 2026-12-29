@@ -1,0 +1,13 @@
+Output Frequency,Input Frequency,Offset,Tone,Callsign,Description,Mode,Location,County,State,Lat,Long,Agency,Service,ERP,HAAT
+154.2500,,,127.3,KCA1000,Los Angeles Sheriff dispatch,NFM,Los Angeles,Los Angeles,CA,34.10280,-118.19300,Sheriff,Public Safety,75,45
+154.3700,,,110.9,KCA1001,Los Angeles Fire dispatch,NFM,Los Angeles,Los Angeles,CA,33.99907,-118.20049,Fire Dispatch,Public Safety,100,90
+155.0100,,,DPL 023,KCA1002,Los Angeles EMS dispatch,NFM,Los Angeles,Los Angeles,CA,34.05919,-118.22487,EMS,Public Safety,50,30
+453.2250,,,293,WQCA200,Los Angeles PD P25 trunked control / voice,P25,Los Angeles,Los Angeles,CA,34.04210,-118.21447,Police,Public Safety,120,110
+769.1812,,,293,WQCA300,700/800 MHz P25 simulcast site,P25,Los Angeles,Los Angeles,CA,34.04941,-118.22288,Public Safety Interop,Public Safety,80,140
+145.1100,144.5100,-0.600,100.0,W0CAR,2 m repeater 145.110 -0.6 MHz,FM,Los Angeles,Los Angeles,CA,34.06481,-118.23878,Amateur Repeater,Amateur/Ham,50,180
+442.1250,447.1250,5.000,100.0,K0CAU,70 cm FM repeater,FM,Los Angeles,Los Angeles,CA,34.01876,-118.21519,Amateur Repeater,Amateur/Ham,40,150
+162.4000,,,,KXI10,NWR 162.400 MHz serving Los Angeles County,NFM,Los Angeles,Los Angeles,CA,34.02657,-118.25900,NOAA Weather Radio,NOAA Weather,300,200
+119.1000,,,,KLOS,Los Angeles Tower,AM,Los Angeles,Los Angeles,CA,34.05418,-118.22350,Tower,Aviation,25,20
+88.5000,,,,KACAFM,88.5 FM,WFM,Los Angeles,Los Angeles,CA,34.13707,-118.20551,FM Broadcast,Broadcast FM/AM,25000,300
+0.6400,,,,KACA,640 AM,AM,Los Angeles,Los Angeles,CA,34.11644,-118.30702,AM Broadcast,Broadcast FM/AM,50000,90
+462.5625,467.5625,5.000,141.3,WRCA400,GMRS repeater 462 MHz +5 MHz,NFM,Los Angeles,Los Angeles,CA,34.02331,-118.19962,GMRS Repeater,GMRS/FRS,50,60

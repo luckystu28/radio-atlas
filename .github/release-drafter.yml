@@ -1,0 +1,42 @@
+name-template: "v$RESOLVED_VERSION"
+tag-template: "v$RESOLVED_VERSION"
+tag-prefix: "v"
+categories:
+  - title: Features
+    labels:
+      - feature
+      - enhancement
+  - title: Fixes
+    labels:
+      - bug
+      - fix
+  - title: Maintenance
+    labels:
+      - chore
+      - maintenance
+      - ci
+      - docs
+change-template: "- $TITLE (#$NUMBER) @$AUTHOR"
+version-resolver:
+  major:
+    labels:
+      - major
+  minor:
+    labels:
+      - minor
+      - feature
+      - enhancement
+  patch:
+    labels:
+      - patch
+      - bug
+      - fix
+      - chore
+      - maintenance
+      - ci
+      - docs
+  default: patch
+template: |
+  ## Changes
+
+  $CHANGES
