@@ -75,7 +75,7 @@ void main() {
     col = mix(col, hiCol, clamp(spec * strength, 0.0, 1.0));
 
     // Dark grooves between ridges, anti-aliased.
-    float groove = pow(clamp((abs(s) - 0.78) / 0.22, 0.0, 1.0), 1.5);
+    float groove = pow(clamp((abs(s) - 0.45) / 0.55, 0.0, 1.0), 1.5);
     col = mix(col, col * uLo * 0.9, groove * 0.72 * uGroove);
 
     // Soft rim reflection on the right side of each ridge.
@@ -87,6 +87,9 @@ void main() {
     float g = dot(col, vec3(0.299, 0.587, 0.114));
     col = mix(vec3(g), col, 1.28);
     col *= 0.94;
+
+    // Keep the theme gradient and retain only a soft trace of the ridges.
+    col = mix(base, col, 0.18);
 
     fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }

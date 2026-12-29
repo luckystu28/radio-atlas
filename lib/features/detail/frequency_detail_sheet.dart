@@ -97,10 +97,20 @@ class FrequencyDetailSheet extends StatelessWidget {
                         spacing: 6,
                         runSpacing: 6,
                         children: [
-                          ServiceChip(label: live.serviceType, color: color),
-                          ServiceChip(label: live.mode, color: AppTheme.textSecondary),
+                          _backedTag(ServiceChip(
+                            label: live.serviceType,
+                            color: Color.lerp(color, AppTheme.textPrimary, 0.5)!,
+                          )),
+                          _backedTag(ServiceChip(
+                            label: live.mode,
+                            color: AppTheme.textPrimary,
+                          )),
                           if (live.placeName.isNotEmpty)
-                            ServiceChip(label: live.placeName, color: AppTheme.cyan, icon: Icons.place_outlined),
+                            _backedTag(ServiceChip(
+                              label: live.placeName,
+                              color: Color.lerp(AppTheme.cyan, AppTheme.textPrimary, 0.5)!,
+                              icon: Icons.place_outlined,
+                            )),
                         ],
                       ),
                     ],
@@ -216,6 +226,15 @@ class FrequencyDetailSheet extends StatelessWidget {
       },
     );
   }
+
+  // Give tags over the glass a nearly opaque background without changing layout.
+  Widget _backedTag(Widget tag) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: AppTheme.surface.withValues(alpha: 0.94),
+          borderRadius: BorderRadius.circular(99),
+        ),
+        child: tag,
+      );
 
   String _offset(FrequencyRecord live) {
     if (live.inputFrequencyHz == null && live.offsetHz == null) return 'Simplex / RX only';

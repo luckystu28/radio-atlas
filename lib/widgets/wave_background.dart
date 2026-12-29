@@ -192,13 +192,11 @@ const double _stillPhase = 0.0;
 double _phase(Animation<double> animation, bool still) =>
     still ? _stillPhase : animation.value * 2 * math.pi;
 
-/// Ridge width in logical pixels: about one ridge per 8-9 px on phones,
-/// a few more on wide layouts, never thinner than 6 px.
+/// Ridge width in logical pixels: broad, gentle glass bands.
 double ridgeWidthFor(double width) {
-  // About 28 ridges across a phone-width panel, so the reeds stay slim and
-  // mostly vertical like the reference; clamped for narrow or wide panels.
-  final target = width / 28.0;
-  return target.clamp(8.0, 22.0);
+  // About 5-6 broad bands across a phone-width panel.
+  final target = width / 5.5;
+  return target.clamp(30.0, 100.0);
 }
 
 void _paintScrim(Canvas canvas, Size size, AtlasPalette palette) {
@@ -212,9 +210,9 @@ void _paintScrim(Canvas canvas, Size size, AtlasPalette palette) {
         rect.topLeft,
         rect.bottomLeft,
         [
-          scrim.withValues(alpha: dark ? 0.42 : 0.50),
-          scrim.withValues(alpha: dark ? 0.22 : 0.34),
-          scrim.withValues(alpha: dark ? 0.30 : 0.40),
+          scrim.withValues(alpha: dark ? 0.70 : 0.72),
+          scrim.withValues(alpha: dark ? 0.60 : 0.62),
+          scrim.withValues(alpha: dark ? 0.62 : 0.64),
         ],
         const [0, 0.55, 1],
       ),
@@ -272,7 +270,7 @@ class ShaderGlassPainter extends CustomPainter {
     f(size.height);
     f(_phase(animation, still));
     f(ridgeWidthFor(size.width));
-    f(1.0); // amplitude in ridge widths
+    f(0.10); // amplitude in ridge widths
     f(dpr);
     f(wave.highlightStrength);
     f(wave.grooveStrength);
@@ -340,7 +338,7 @@ class FlutedGlassPainter extends CustomPainter {
     final wave = palette.wave;
     final phase = _phase(animation, still);
     final ridge = ridgeWidthFor(size.width);
-    final amp = ridge; // amplitude in px = 1 ridge width
+    final amp = ridge * 0.10; // gentle wave in px
 
     // Base gradient.
     canvas.drawRect(
@@ -354,7 +352,7 @@ class FlutedGlassPainter extends CustomPainter {
         ),
     );
 
-    const strips = 7; // strips per ridge
+    const strips = 24; // strips per ridge
     final step = ridge / strips;
     final rows = math.max(8, (size.height / 6).ceil());
     final paint = Paint()..style = PaintingStyle.fill;
@@ -370,7 +368,7 @@ class FlutedGlassPainter extends CustomPainter {
         final shade = 0.42 + 0.70 * lam;
         final h = 1 / math.sqrt(0.6 * 0.6 + 1.8 * 1.8);
         final spec = math.pow((s * -0.6 * h + nz * 1.8 * h).clamp(0.0, 1.0), 10).toDouble();
-        final groove = math.pow(((s.abs() - 0.78) / 0.22).clamp(0.0, 1.0), 1.5).toDouble();
+        final groove = math.pow(((s.abs() - 0.45) / 0.55).clamp(0.0, 1.0), 1.5).toDouble();
         final rim = math.exp(-math.pow((f - 0.80) / 0.07, 2)).toDouble();
 
         final path = Path();
@@ -400,6 +398,8 @@ class FlutedGlassPainter extends CustomPainter {
           col = Color.lerp(col, Color.lerp(Colors.black, wave.groove, 0.1)!, (groove * 0.72 * wave.grooveStrength).clamp(0.0, 1.0))!;
           col = Color.lerp(col, hiCol, (rim * 0.22 * (0.4 + 0.6 * lum) * wave.highlightStrength).clamp(0.0, 1.0))!;
           col = Color.lerp(col, Color.lerp(Colors.black, base, 0.92)!, 0.06)!;
+          // Keep the theme gradient and retain only a soft trace of the ridges.
+          col = Color.lerp(base, col, 0.18)!;
           colors.add(col);
         }
         paint.shader = ui.Gradient.linear(

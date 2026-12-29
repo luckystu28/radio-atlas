@@ -152,9 +152,9 @@ void main() {
   });
 
   testWidgets('ridge width adapts to the panel width', (tester) async {
-    expect(ridgeWidthFor(412), inInclusiveRange(8, 22));
-    expect(ridgeWidthFor(120), greaterThanOrEqualTo(8));
-    expect(ridgeWidthFor(1600), lessThanOrEqualTo(22));
+    expect(ridgeWidthFor(412), closeTo(412 / 5.5, 0.001));
+    expect(ridgeWidthFor(120), 30);
+    expect(ridgeWidthFor(1600), 100);
   });
 
   testWidgets('theme picker switches theme instantly, persists it, and map style follows', (tester) async {

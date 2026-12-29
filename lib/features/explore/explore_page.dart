@@ -251,7 +251,7 @@ class _ExploreHero extends StatelessWidget {
                               fontSize: 11,
                               letterSpacing: 2.2,
                               fontWeight: FontWeight.w700,
-                              color: AppTheme.teal.withValues(alpha: 0.9),
+                              color: Color.lerp(AppTheme.teal, AppTheme.textPrimary, 0.55),
                             ),
                           ),
                           Text(
@@ -289,7 +289,8 @@ class _ExploreHero extends StatelessWidget {
                     decoration: InputDecoration(
                       prefixIcon: Icon(Icons.search_rounded, color: AppTheme.cyan),
                       hintText: 'Agency, callsign, city or 155.34',
-                      fillColor: AppTheme.glass.withValues(alpha: 0.72),
+                      fillColor: AppTheme.glass.withValues(alpha: 0.94),
+                      hintStyle: TextStyle(color: AppTheme.textSecondary),
                       suffixIcon: search.text.isEmpty
                           ? null
                           : IconButton(
