@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_services.dart';
 import 'core/geo/geo_math.dart';
+import 'core/theme/app_theme.dart';
 import 'core/rf/propagation.dart';
 import 'core/rf/receiver_profile.dart';
 import 'data/importers/csv_importer.dart';
@@ -50,10 +51,15 @@ class AppController extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       strictOffline = prefs.getBool('strict_offline') ?? false;
-      mapStyle = MapStyle.byName(prefs.getString('map_style'));
+      final savedStyle = prefs.getString('map_style');
+      mapStyleIsAuto = savedStyle == null;
+      themeId = prefs.getString('theme_id') ?? AtlasThemeSpec.sunset.id;
+      brightnessPreference = BrightnessPreference.byName(prefs.getString('brightness_pref'));
+      mapStyle = mapStyleIsAuto ? defaultMapStyleFor(themeBrightness) : MapStyle.byName(savedStyle);
     } catch (_) {
       strictOffline = false;
     }
+    applyTheme();
     services.networkGate.strictOffline = strictOffline;
     await refresh();
     packs = services.packManager.catalog();
@@ -224,6 +230,60 @@ class AppController extends ChangeNotifier {
   // --- map ------------------------------------------------------------------
 
   MapStyle mapStyle = MapStyle.topo;
+
+  /// True while the user has not picked a map style, so it follows the theme.
+  bool mapStyleIsAuto = true;
+
+  // --- appearance -----------------------------------------------------------
+
+  String themeId = AtlasThemeSpec.sunset.id;
+  BrightnessPreference brightnessPreference = BrightnessPreference.dark;
+
+  /// Brightness reported by the platform, updated by the app widget.
+  Brightness platformBrightness = Brightness.dark;
+
+  AtlasThemeSpec get themeSpec => AtlasThemeSpec.byId(themeId);
+
+  Brightness get themeBrightness =>
+      resolveBrightness(themeSpec, brightnessPreference, platformBrightness);
+
+  AtlasPalette get activePalette => themeSpec.resolve(themeBrightness);
+
+  static MapStyle defaultMapStyleFor(Brightness brightness) =>
+      brightness == Brightness.light ? MapStyle.street : MapStyle.dark;
+
+  void applyTheme() {
+    AppTheme.apply(activePalette);
+    if (mapStyleIsAuto) mapStyle = defaultMapStyleFor(themeBrightness);
+  }
+
+  Future<void> setTheme(String id) async {
+    themeId = AtlasThemeSpec.byId(id).id;
+    applyTheme();
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('theme_id', themeId);
+    } catch (_) {}
+  }
+
+  Future<void> setBrightnessPreference(BrightnessPreference pref) async {
+    brightnessPreference = pref;
+    applyTheme();
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('brightness_pref', pref.name);
+    } catch (_) {}
+  }
+
+  void setPlatformBrightness(Brightness brightness) {
+    if (brightness == platformBrightness) return;
+    platformBrightness = brightness;
+    applyTheme();
+    notifyListeners();
+  }
+
   GeoPoint? mapCenter;
   double mapZoom = 3.6;
   Map<String, int>? _countyCounts;
@@ -237,6 +297,7 @@ class AppController extends ChangeNotifier {
 
   Future<void> setMapStyle(MapStyle style) async {
     mapStyle = style;
+    mapStyleIsAuto = false;
     notifyListeners();
     try {
       final prefs = await SharedPreferences.getInstance();

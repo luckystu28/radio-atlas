@@ -98,7 +98,7 @@ void main() {
       of: find.byType(WaveGradientBackground),
       matching: find.byType(CustomPaint),
     );
-    WavePainter painter() => tester.widget<CustomPaint>(paint.first).painter! as WavePainter;
+    dynamic painter() => tester.widget<CustomPaint>(paint.first).painter;
     expect(painter().still, isFalse);
     final before = painter().animation.value;
     await tester.pump(const Duration(seconds: 2));
@@ -199,9 +199,15 @@ void main() {
 
     await tester.tap(find.text('Import & Settings'));
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('Radio preset generator'), findsOneWidget);
+    expect(find.text('APPEARANCE'), findsOneWidget);
     await saveShot(tester, 'settings');
-    await tester.drag(find.text('Strict Offline Mode (Zero API Calls)'), const Offset(0, -1200));
+    await tester.scrollUntilVisible(
+      find.text('Radio preset generator'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Radio preset generator'), findsOneWidget);
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -1600));
     await tester.pump(const Duration(milliseconds: 300));
     await saveShot(tester, 'settings-about');
 

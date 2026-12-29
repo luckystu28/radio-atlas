@@ -247,7 +247,7 @@ class _DetailCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppTheme.card,
         borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-        border: Border.all(color: const Color(0x1A8FB4FF)),
+        border: Border.all(color: AppTheme.hairline),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -256,7 +256,7 @@ class _DetailCard extends StatelessWidget {
           if (emptyMessage != null)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text(emptyMessage!, style: const TextStyle(color: AppTheme.textSecondary)),
+              child: Text(emptyMessage!, style: TextStyle(color: AppTheme.textSecondary)),
             ),
           for (var i = 0; i < visible.length; i++) ...[
             if (i > 0) const Divider(),
@@ -275,7 +275,7 @@ class _DetailCard extends StatelessWidget {
         children: [
           Expanded(
             flex: 4,
-            child: Text(key, style: const TextStyle(color: AppTheme.textSecondary, fontSize: 13.5)),
+            child: Text(key, style: TextStyle(color: AppTheme.textSecondary, fontSize: 13.5)),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -316,7 +316,7 @@ class _RangeBars extends StatelessWidget {
                   borderRadius: BorderRadius.circular(99),
                   child: Container(
                     height: 8,
-                    color: const Color(0xFF1C2850),
+                    color: AppTheme.track,
                     alignment: Alignment.centerLeft,
                     child: FractionallySizedBox(
                       widthFactor: (km / maxKm).clamp(0.02, 1.0),

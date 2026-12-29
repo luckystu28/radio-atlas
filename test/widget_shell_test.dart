@@ -59,6 +59,12 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
     expect(find.text('Strict Offline Mode (Zero API Calls)'), findsOneWidget);
+    expect(find.text('APPEARANCE'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Radio preset generator'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Radio preset generator'), findsOneWidget);
 
     db.close();
@@ -126,7 +132,9 @@ void main() {
     // The camera jumped to Sussex County, Delaware.
     expect(controller.mapCenter!.latitude, closeTo(38.7, 0.3));
     expect(controller.mapCenter!.longitude, closeTo(-75.4, 0.4));
-    expect(find.textContaining('USGS'), findsOneWidget);
+    // Dark themes default to the dark basemap until a style is picked.
+    expect(controller.mapStyle.name, 'dark');
+    expect(find.textContaining('Esri'), findsWidgets);
     await tester.tap(find.byIcon(Icons.layers));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Satellite'));

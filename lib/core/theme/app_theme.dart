@@ -1,48 +1,81 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'atlas_palette.dart';
+
+export 'atlas_palette.dart';
+
 /// Radio Atlas design tokens: deep navy / indigo base with teal, cyan and
 /// violet gradient accents.
 class AppTheme {
-  static const background = Color(0xFF070C1E);
-  static const surface = Color(0xFF0D1430);
-  static const card = Color(0xFF131C3B);
-  static const cardHigh = Color(0xFF1A2549);
-  static const outline = Color(0xFF26335C);
 
-  static const teal = Color(0xFF3FE0D0);
-  static const cyan = Color(0xFF35C6F4);
-  static const blue = Color(0xFF5C8DFF);
-  static const violet = Color(0xFFA78BFA);
+  /// The palette in use. Swapped by [apply] when the user picks a theme.
+  static AtlasPalette palette = AtlasThemeSpec.sunset.dark!;
 
-  /// Kept for existing call sites: the primary accent is now teal.
-  static const accent = teal;
-  static const amber = Color(0xFFF5C542);
-  static const danger = Color(0xFFFF6B6B);
+  /// Bumped whenever [palette] changes so listeners can rebuild.
+  static final ValueNotifier<int> revision = ValueNotifier<int>(0);
 
-  static const textPrimary = Color(0xFFF2F5FF);
-  static const textSecondary = Color(0xFFA3AFD1);
-  static const textMuted = Color(0xFF7482A8);
+  static void apply(AtlasPalette next) {
+    if (identical(next, palette)) return;
+    palette = next;
+    revision.value++;
+  }
+
+  static Color get background => palette.background;
+  static Color get surface => palette.surface;
+  static Color get card => palette.card;
+  static Color get cardHigh => palette.cardHigh;
+  static Color get outline => palette.outline;
+
+  /// Hairline borders and dividers.
+  static Color get hairline => palette.hairline;
+  static Color get cardTop => palette.cardTop;
+  static Color get cardBottom => palette.cardBottom;
+  static Color get tileTop => palette.tileTop;
+  static Color get tileBottom => palette.tileBottom;
+  static Color get track => palette.track;
+  static Color get onAccent => palette.onAccent;
+  static Color get glass => palette.glass;
+
+  /// Accent roles. Named after the original 1.2.0 colours; each theme maps
+  /// its own accents onto them.
+  static Color get teal => palette.primary;
+  static Color get cyan => palette.secondary;
+  static Color get violet => palette.tertiary;
+  static Color get blue => palette.blue;
+
+  /// Kept for existing call sites: the primary accent.
+  static Color get accent => palette.primary;
+  static Color get amber => palette.amber;
+  static Color get danger => palette.danger;
+
+  static Color get textPrimary => palette.textPrimary;
+  static Color get textSecondary => palette.textSecondary;
+  static Color get textMuted => palette.textMuted;
 
   static const fontFamily = 'Inter';
   static const monoFamily = 'JetBrainsMono';
 
-  static const accentGradient = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [teal, cyan, violet],
-  );
+  static LinearGradient get accentGradient => LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [teal, cyan, violet],
+      );
 
-  static const accentGradientSoft = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0x333FE0D0), Color(0x3335C6F4), Color(0x33A78BFA)],
-  );
+  static LinearGradient get accentGradientSoft => LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          teal.withValues(alpha: 0.2),
+          cyan.withValues(alpha: 0.2),
+          violet.withValues(alpha: 0.2),
+        ],
+      );
 
-  static const heroGradient = LinearGradient(
-    begin: Alignment.topCenter,
-    end: Alignment.bottomCenter,
-    colors: [Color(0xFF16224A), Color(0xFF0C1430), background],
-  );
+  static LinearGradient get heroGradient => LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [cardHigh, surface, background],
+      );
 
   static const radiusSm = 10.0;
   static const radiusMd = 16.0;
@@ -51,49 +84,51 @@ class AppTheme {
   static TextStyle mono({
     double size = 14,
     FontWeight weight = FontWeight.w600,
-    Color color = textPrimary,
+    Color? color,
     double? letterSpacing,
   }) =>
       TextStyle(
         fontFamily: monoFamily,
         fontSize: size,
         fontWeight: weight,
-        color: color,
+        color: color ?? textPrimary,
         letterSpacing: letterSpacing,
         fontFeatures: const [FontFeature.tabularFigures()],
       );
 
-  static ThemeData dark() {
+  static ThemeData dark() => build(palette);
+
+  static ThemeData build(AtlasPalette p) {
     final scheme = ColorScheme.fromSeed(
-      seedColor: cyan,
-      brightness: Brightness.dark,
-      surface: surface,
+      seedColor: p.secondary,
+      brightness: p.brightness,
+      surface: p.surface,
     ).copyWith(
-      primary: teal,
-      onPrimary: const Color(0xFF03141A),
-      secondary: cyan,
-      tertiary: violet,
-      surface: surface,
-      onSurface: textPrimary,
-      onSurfaceVariant: textSecondary,
-      surfaceContainerHighest: cardHigh,
-      outline: outline,
-      outlineVariant: outline,
-      error: danger,
+      primary: p.primary,
+      onPrimary: p.onAccent,
+      secondary: p.secondary,
+      tertiary: p.tertiary,
+      surface: p.surface,
+      onSurface: p.textPrimary,
+      onSurfaceVariant: p.textSecondary,
+      surfaceContainerHighest: p.cardHigh,
+      outline: p.outline,
+      outlineVariant: p.outline,
+      error: p.danger,
     );
 
     final base = ThemeData(
       useMaterial3: true,
-      brightness: Brightness.dark,
+      brightness: p.brightness,
       colorScheme: scheme,
       fontFamily: fontFamily,
-      scaffoldBackgroundColor: background,
+      scaffoldBackgroundColor: p.background,
     );
 
     final text = base.textTheme.apply(
       fontFamily: fontFamily,
-      bodyColor: textPrimary,
-      displayColor: textPrimary,
+      bodyColor: p.textPrimary,
+      displayColor: p.textPrimary,
     );
 
     final rounded = RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusMd));
@@ -107,10 +142,10 @@ class AppTheme {
         labelLarge: text.labelLarge?.copyWith(fontWeight: FontWeight.w600, letterSpacing: 0.1),
       ),
       splashFactory: InkSparkle.splashFactory,
-      appBarTheme: const AppBarTheme(
+      appBarTheme: AppBarTheme(
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
-        foregroundColor: textPrimary,
+        foregroundColor: p.textPrimary,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
@@ -119,67 +154,67 @@ class AppTheme {
           fontSize: 22,
           fontWeight: FontWeight.w700,
           letterSpacing: -0.3,
-          color: textPrimary,
+          color: p.textPrimary,
         ),
       ),
       cardTheme: CardThemeData(
-        color: card,
+        color: p.card,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(radiusMd),
-          side: const BorderSide(color: Color(0x1A8FB4FF)),
+          side: BorderSide(color: p.hairline),
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: surface,
+        backgroundColor: p.surface,
         surfaceTintColor: Colors.transparent,
-        indicatorColor: teal.withValues(alpha: 0.18),
+        indicatorColor: p.primary.withValues(alpha: 0.18),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: card,
-        hintStyle: const TextStyle(color: textMuted),
-        labelStyle: const TextStyle(color: textSecondary),
+        fillColor: p.card,
+        hintStyle: TextStyle(color: p.textMuted),
+        labelStyle: TextStyle(color: p.textSecondary),
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0x1F8FB4FF)),
+          borderSide: BorderSide(color: p.hairline),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0x1F8FB4FF)),
+          borderSide: BorderSide(color: p.hairline),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: cyan, width: 1.4),
+          borderSide: BorderSide(color: p.secondary, width: 1.4),
         ),
       ),
       chipTheme: ChipThemeData(
-        backgroundColor: card,
-        selectedColor: teal.withValues(alpha: 0.18),
-        side: const BorderSide(color: Color(0x268FB4FF)),
+        backgroundColor: p.card,
+        selectedColor: p.primary.withValues(alpha: 0.18),
+        side: BorderSide(color: p.hairline),
         shape: const StadiumBorder(),
-        labelStyle: const TextStyle(
+        labelStyle: TextStyle(
           fontFamily: fontFamily,
           fontSize: 13,
           fontWeight: FontWeight.w500,
-          color: textPrimary,
+          color: p.textPrimary,
         ),
-        secondaryLabelStyle: const TextStyle(
+        secondaryLabelStyle: TextStyle(
           fontFamily: fontFamily,
           fontSize: 13,
           fontWeight: FontWeight.w600,
-          color: teal,
+          color: p.primary,
         ),
-        checkmarkColor: teal,
+        checkmarkColor: p.primary,
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: teal,
-          foregroundColor: const Color(0xFF03141A),
+          backgroundColor: p.primary,
+          foregroundColor: p.onAccent,
           shape: rounded,
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
           textStyle: const TextStyle(fontFamily: fontFamily, fontWeight: FontWeight.w700),
@@ -187,8 +222,8 @@ class AppTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: textPrimary,
-          side: const BorderSide(color: Color(0x338FB4FF)),
+          foregroundColor: p.textPrimary,
+          side: BorderSide(color: p.hairline),
           shape: rounded,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           textStyle: const TextStyle(fontFamily: fontFamily, fontWeight: FontWeight.w600),
@@ -196,61 +231,61 @@ class AppTheme {
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: teal,
+          foregroundColor: p.primary,
           textStyle: const TextStyle(fontFamily: fontFamily, fontWeight: FontWeight.w600),
         ),
       ),
-      dividerTheme: const DividerThemeData(color: Color(0x1A8FB4FF), thickness: 1, space: 1),
-      listTileTheme: const ListTileThemeData(
-        iconColor: textSecondary,
-        textColor: textPrimary,
+      dividerTheme: DividerThemeData(color: p.hairline, thickness: 1, space: 1),
+      listTileTheme: ListTileThemeData(
+        iconColor: p.textSecondary,
+        textColor: p.textPrimary,
       ),
-      expansionTileTheme: const ExpansionTileThemeData(
-        iconColor: textSecondary,
-        collapsedIconColor: textSecondary,
-        textColor: textPrimary,
-        collapsedTextColor: textPrimary,
+      expansionTileTheme: ExpansionTileThemeData(
+        iconColor: p.textSecondary,
+        collapsedIconColor: p.textSecondary,
+        textColor: p.textPrimary,
+        collapsedTextColor: p.textPrimary,
         shape: Border(),
         collapsedShape: Border(),
       ),
-      bottomSheetTheme: const BottomSheetThemeData(
-        backgroundColor: surface,
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: p.surface,
         surfaceTintColor: Colors.transparent,
-        modalBackgroundColor: surface,
+        modalBackgroundColor: p.surface,
         showDragHandle: false,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         ),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: card,
+        backgroundColor: p.card,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusLg)),
       ),
       popupMenuTheme: PopupMenuThemeData(
-        color: cardHigh,
+        color: p.cardHigh,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusMd)),
       ),
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: cardHigh,
-        contentTextStyle: const TextStyle(fontFamily: fontFamily, color: textPrimary),
+        backgroundColor: p.cardHigh,
+        contentTextStyle: TextStyle(fontFamily: fontFamily, color: p.textPrimary),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
-      progressIndicatorTheme: const ProgressIndicatorThemeData(
-        color: teal,
-        linearTrackColor: Color(0xFF1C2850),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: p.primary,
+        linearTrackColor: p.track,
       ),
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected) ? const Color(0xFF03141A) : textSecondary,
+          (s) => s.contains(WidgetState.selected) ? p.onAccent : p.textSecondary,
         ),
         trackColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected) ? teal : cardHigh,
+          (s) => s.contains(WidgetState.selected) ? p.primary : p.cardHigh,
         ),
         trackOutlineColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected) ? teal : outline,
+          (s) => s.contains(WidgetState.selected) ? p.primary : p.outline,
         ),
       ),
       pageTransitionsTheme: const PageTransitionsTheme(
@@ -291,6 +326,19 @@ class _FadeSlideTransitionsBuilder extends PageTransitionsBuilder {
 }
 
 Color serviceColor(String serviceType) {
+  final color = _serviceColor(serviceType);
+  // The category colours are tuned for dark surfaces; darken them on light
+  // themes so chip text keeps WCAG AA contrast.
+  if (!AppTheme.palette.isDark) {
+    final hsl = HSLColor.fromColor(color);
+    return hsl.withLightness((hsl.lightness * 0.42).clamp(0.0, 0.34)).withSaturation(
+      (hsl.saturation * 0.9).clamp(0.0, 1.0),
+    ).toColor();
+  }
+  return color;
+}
+
+Color _serviceColor(String serviceType) {
   switch (serviceType) {
     case 'Public Safety':
       return const Color(0xFFFF7A7A);

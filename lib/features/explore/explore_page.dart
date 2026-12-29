@@ -123,7 +123,7 @@ class _ExplorePageState extends State<ExplorePage> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                Container(width: 1, margin: const EdgeInsets.symmetric(vertical: 6), color: const Color(0x268FB4FF)),
+                Container(width: 1, margin: const EdgeInsets.symmetric(vertical: 6), color: AppTheme.hairline),
                 const SizedBox(width: 8),
                 ...services.map(
                   (service) => Padding(
@@ -161,7 +161,7 @@ class _ExplorePageState extends State<ExplorePage> {
                   style: AppTheme.mono(size: 13.5, weight: FontWeight.w700, color: AppTheme.teal),
                 ),
                 const SizedBox(width: 6),
-                const Expanded(
+                Expanded(
                   child: Text(
                     'channels',
                     style: TextStyle(fontSize: 13, color: AppTheme.textSecondary),
@@ -175,7 +175,7 @@ class _ExplorePageState extends State<ExplorePage> {
                           : controller.selectedState!.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12.5, color: AppTheme.textSecondary),
+                      style: TextStyle(fontSize: 12.5, color: AppTheme.textSecondary),
                     ),
                   ),
               ],
@@ -267,7 +267,7 @@ class _ExploreHero extends StatelessWidget {
                     IconButton.filledTonal(
                       tooltip: 'Radio presets',
                       style: IconButton.styleFrom(
-                        backgroundColor: const Color(0x338FB4FF),
+                        backgroundColor: AppTheme.hairline,
                         foregroundColor: AppTheme.textPrimary,
                       ),
                       onPressed: () {
@@ -287,9 +287,9 @@ class _ExploreHero extends StatelessWidget {
                     controller: search,
                     textInputAction: TextInputAction.search,
                     decoration: InputDecoration(
-                      prefixIcon: const Icon(Icons.search_rounded, color: AppTheme.cyan),
+                      prefixIcon: Icon(Icons.search_rounded, color: AppTheme.cyan),
                       hintText: 'Agency, callsign, city or 155.34',
-                      fillColor: const Color(0xCC0D1430),
+                      fillColor: AppTheme.glass.withValues(alpha: 0.72),
                       suffixIcon: search.text.isEmpty
                           ? null
                           : IconButton(
@@ -325,7 +325,7 @@ class _LoadingList extends StatelessWidget {
         decoration: BoxDecoration(
           color: AppTheme.card.withValues(alpha: 0.7 - i * 0.08),
           borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-          border: Border.all(color: const Color(0x148FB4FF)),
+          border: Border.all(color: AppTheme.hairline),
         ),
       ),
     );
