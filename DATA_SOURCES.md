@@ -1,6 +1,6 @@
 # Data sources
 
-Radio Atlas 1.2.0 bundles catalog version **2026.12.29** in `assets/catalog/`, containing 947,536 frequency records. The data is filtered, normalized, assigned to counties, and compressed by [tools/catalog/build_catalog.py](tools/catalog/build_catalog.py). None of these organizations endorses Radio Atlas.
+Radio Atlas 1.3.0 bundles catalog version **2026.12.29** in `assets/catalog/`, containing 947,536 frequency records. The data is filtered, normalized, assigned to counties, and compressed by [tools/catalog/build_catalog.py](tools/catalog/build_catalog.py). None of these organizations endorses Radio Atlas.
 
 Works of the US federal government are generally in the public domain in the United States (17 U.S.C. § 105). See the linked terms of each agency below.
 

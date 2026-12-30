@@ -152,7 +152,7 @@ void main() {
       expect(index.version, '2026.12.29');
       expect(count("source = 'HearHam'"), 12449);
       expect(count("source = 'HearHam' AND notes LIKE 'Repeater%'"), 11497);
-      expect(count("source = 'HearHam' AND ${AppDatabase.toneSql.replaceAll('f.', '')}"), 9464);
+      expect(count("source = 'HearHam' AND ${AppDatabase.toneSql.replaceAll('f.', '')}"), 9463);
       expect(count("source = 'HearHam' AND tone LIKE 'DPL%' OR source = 'HearHam' AND tone LIKE '%|DPL%'"), greaterThan(100));
       expect(count("source = 'HearHam' AND tone LIKE '%|%'"), 130);
       // Non-HearHam sources are unchanged.
@@ -177,24 +177,84 @@ void main() {
       expect(none.total, 947536);
     });
 
-    test('an older catalog version triggers a reload that keeps favorites', () async {
+    test('upgrading from the previous catalog keeps favorites and imported rows', () async {
       final index = CatalogIndex.parse(readAsset('assets/catalog/catalog.json'));
+      expect(index.version, '2026.12.29');
       final upgradeDir = Directory.systemTemp.createTempSync('radio_atlas_upgrade');
       addTearDown(() => upgradeDir.deleteSync(recursive: true));
-      final old = AppDatabase.openFile('${upgradeDir.path}/old.sqlite');
-      await CatalogSeeder.seed(old, index, loadStateFile);
-      final fav = old.query(const FrequencyQuery(repeatersOnly: true, toneOnly: true, limit: 1)).items.first;
+
+      // Lay down the catalog that shipped on main (version 2026.12.20).
+      final oldCatalog = Directory('${upgradeDir.path}/old-catalog')..createSync();
+      final archive = await Process.run('git', ['archive', 'main', 'assets/catalog'], stdoutEncoding: null);
+      expect(archive.exitCode, 0, reason: 'git archive main assets/catalog');
+      final tar = File('${upgradeDir.path}/old.tar')..writeAsBytesSync(archive.stdout as List<int>);
+      final untar = await Process.run('tar', ['-xf', tar.path, '-C', oldCatalog.path]);
+      expect(untar.exitCode, 0);
+      final oldRoot = '${oldCatalog.path}/assets/catalog';
+      final oldIndex = CatalogIndex.parse(File('$oldRoot/catalog.json').readAsStringSync());
+      expect(oldIndex.version, '2026.12.20');
+
+      final dbPath = '${upgradeDir.path}/old.sqlite';
+      AppDatabase.openFile(dbPath).close();
+      await CatalogSeeder.seedFile(dbPath, File('$oldRoot/catalog.json').readAsStringSync(),
+          (code) async => File('$oldRoot/$code.bin').readAsBytesSync());
+      final old = AppDatabase.openFile(dbPath);
+      expect(old.getMeta(CatalogSeeder.versionKey), '2026.12.20');
+      expect(old.frequencyCount(), 947531);
+      String? toneOf(AppDatabase db, String call, double hz) => db.raw
+          .select("SELECT tone FROM frequencies WHERE source = 'HearHam' AND callsign = ? AND frequency_hz = ?", [call, hz])
+          .first['tone'] as String?;
+      expect(toneOf(old, 'KI4SWB', 442400000), '65.0');
+
+      // A favorite on a bundled repeater, plus a user-imported channel.
+      final fav = old
+          .query(const FrequencyQuery(text: 'KI4SWB', repeatersOnly: true, limit: 50))
+          .items
+          .firstWhere((r) => r.frequencyHz == 442400000);
       old.setFavorite(fav.id!, true);
-      old.setMeta(CatalogSeeder.versionKey, '2026.12.20');
+      old.insertFrequencies([
+        const FrequencyRecord(
+          frequencyHz: 146520000,
+          mode: 'FM',
+          serviceType: 'Amateur/Ham',
+          stateCode: 'PA',
+          countyName: 'Centre County',
+          countyFips: '42027',
+          callsign: 'MYIMPORT',
+          source: 'my file',
+          packId: 'import-csv',
+        ),
+      ]);
+
+      // Upgrade to the bundled catalog, the way the app does on launch.
       expect(CatalogSeeder.needsSeed(old, index), isTrue);
-      final inserted = await CatalogSeeder.seed(old, index, loadStateFile);
-      expect(inserted, 947536);
-      expect(CatalogSeeder.needsSeed(old, index), isFalse);
-      final again = old.byId(
-        old.query(FrequencyQuery(text: fav.callsign, repeatersOnly: true, limit: 50)).items.firstWhere((r) => r.frequencyHz == fav.frequencyHz && r.countyFips == fav.countyFips).id!,
-      );
-      expect(again!.isFavorite, isTrue);
       old.close();
+      await CatalogSeeder.seedFile(dbPath, readAsset('assets/catalog/catalog.json'), loadStateFile);
+      final upgraded = AppDatabase.openFile(dbPath);
+      addTearDown(upgraded.close);
+
+      expect(upgraded.getMeta(CatalogSeeder.versionKey), '2026.12.29');
+      expect(CatalogSeeder.needsSeed(upgraded, index), isFalse);
+      // Bundled rows refreshed.
+      expect(toneOf(upgraded, 'KI4SWB', 442400000), 'DPL 065');
+      expect(
+        upgraded.raw.select("SELECT COUNT(*) AS n FROM frequencies WHERE source = 'HearHam'").first['n'],
+        12449,
+      );
+      // Favorite kept on the refreshed bundled row.
+      final favAfter = upgraded
+          .query(const FrequencyQuery(text: 'KI4SWB', favoritesOnly: true, limit: 50))
+          .items
+          .where((r) => r.frequencyHz == 442400000)
+          .toList();
+      expect(favAfter, hasLength(1));
+      expect(favAfter.single.tone, 'DPL 065');
+      // Imported custom row kept.
+      final imported = upgraded.query(const FrequencyQuery(text: 'MYIMPORT', limit: 10)).items;
+      expect(imported, hasLength(1));
+      expect(imported.single.packId, 'import-csv');
+      expect(imported.single.source, 'my file');
+      expect(upgraded.frequencyCount(), 947536 + 1);
     });
   });
 
@@ -225,6 +285,33 @@ void main() {
       final row = chirp(repeater(tone: 'DPL 023'));
       expect(row[5], 'DTCS');
       expect(row[8], '023');
+    });
+
+    test('W1KK mixed DCS downlink / CTCSS uplink exports as Cross Tone->DTCS', () {
+      final row = chirp(repeater(tone: 'DPL 271|100.0', call: 'W1KK', hz: 927800000, input: 902062500));
+      expect(row[5], 'Cross');
+      expect(row[6], '100.0'); // rToneFreq: CTCSS the radio transmits (uplink)
+      expect(row[10], '271'); // RxDtcsCode: DCS the radio receives (downlink)
+      expect(row[9], 'NN');
+      expect(row[11], 'Tone->DTCS');
+    });
+
+    test('W1MRA mixed DCS downlink / CTCSS uplink with NAC exports as Cross Tone->DTCS', () {
+      final row = chirp(repeater(tone: 'DPL 244|131.8;NAC 293', call: 'W1MRA', hz: 927700000, input: 902700000));
+      expect(row[5], 'Cross');
+      expect(row[6], '131.8');
+      expect(row[10], '244');
+      expect(row[9], 'NN');
+      expect(row[11], 'Tone->DTCS');
+    });
+
+    test('mixed CTCSS downlink / DCS uplink exports as Cross DTCS->Tone', () {
+      final row = chirp(repeater(tone: '100.0|DPL 023'));
+      expect(row[5], 'Cross');
+      expect(row[7], '100.0'); // cToneFreq: CTCSS the radio receives (downlink)
+      expect(row[8], '023'); // DtcsCode: DCS the radio transmits (uplink)
+      expect(row[9], 'NN');
+      expect(row[11], 'DTCS->Tone');
     });
 
     test('legacy CTCSS export is unchanged', () {

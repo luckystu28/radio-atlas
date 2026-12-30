@@ -264,7 +264,35 @@ class PresetGenerator {
       var rtone = 88.5;
       var ctone = 88.5;
       var dtcsCode = 23;
-      if (dtcs != null && (downDtcs != null || !structured)) {
+      var rxDtcsCode = 23;
+      var crossMode = 'Tone->Tone';
+      final mixed = structured &&
+          up != null &&
+          down != null &&
+          up.kind != down.kind &&
+          (up.kind == 'ctcss' || up.kind == 'dcs') &&
+          (down.kind == 'ctcss' || down.kind == 'dcs');
+      if (mixed) {
+        // One direction is CTCSS and the other is DCS: CHIRP "Cross" mode.
+        // Left of CrossMode is what the radio transmits (uplink), right is
+        // what it receives (downlink).
+        toneMode = 'Cross';
+        if (up.kind == 'ctcss') {
+          // TX CTCSS, RX DCS -> Tone->DTCS
+          rtone = double.parse(up.value);
+          ctone = rtone;
+          rxDtcsCode = int.parse(down.value);
+          dtcsCode = rxDtcsCode;
+          crossMode = 'Tone->DTCS';
+        } else {
+          // TX DCS, RX CTCSS -> DTCS->Tone
+          dtcsCode = int.parse(up.value);
+          rxDtcsCode = dtcsCode;
+          ctone = double.parse(down.value);
+          rtone = ctone;
+          crossMode = 'DTCS->Tone';
+        }
+      } else if (dtcs != null && (downDtcs != null || !structured)) {
         toneMode = 'DTCS';
         dtcsCode = dtcs;
       } else if (ctcss != null) {
@@ -290,8 +318,8 @@ class PresetGenerator {
         ctone.toStringAsFixed(1),
         dtcsCode.toString().padLeft(3, '0'),
         'NN',
-        (downDtcs ?? dtcsCode).toString().padLeft(3, '0'),
-        'Tone->Tone',
+        (mixed ? rxDtcsCode : (downDtcs ?? dtcsCode)).toString().padLeft(3, '0'),
+        crossMode,
         mode,
         ToneMapping.tuningStepKhz(record.frequencyHz).toStringAsFixed(2),
         '',

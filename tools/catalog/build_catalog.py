@@ -125,17 +125,21 @@ def parse_access(raw):
     take(r"\bRAN\s*(\d{1,2})\b", "ran", int)
     take(r"\b(?:DCS|DPL)\s*(\d{2,3})\s*N?\b", "dcs", lambda x: x.zfill(3))
     take(r"\bD(\d{3})\b", "dcs")
-    for m in re.finditer(r"(?<![\d.])(\d{2,3}(?:\.\d+)?|\.\d+)(?![\d])", s):
+    # A leading "$" marks a price or note, not a tone (e.g. "$145").
+    for m in re.finditer(r"(?<![\d.$])(\d{2,3}(?:\.\d+)?|\.\d+)(?![\d])", s):
         v = float(m.group(1))
         if v < 1 and m.group(1).startswith("."):
             v *= 1000  # ".123" means 123.0
+        if re.fullmatch(r"0[0-7][0-7]", m.group(1)) and m.group(1) != "000":
+            # Bare octal DCS code written with a leading zero, e.g. "023", "065", "071".
+            # Checked before the CTCSS fallback so "065" isn't kept as a bogus 65.0 Hz tone.
+            found.append(("dcs", m.group(1)))
+            continue
         t = _ctcss(v)
         if t is not None:
             found.append(("ctcss", t))
         elif 60 <= v <= 260:
             found.append(("ctcss", round(v, 1)))  # non-standard CTCSS, kept as listed
-        elif re.fullmatch(r"0[0-7][0-7]", m.group(1)) and m.group(1) != "000" and all(c in "01234567" for c in m.group(1)):
-            found.append(("dcs", m.group(1)))  # bare octal DCS code written with a leading zero, e.g. "023"
     # keep order, drop duplicates
     out = []
     for f in found:
