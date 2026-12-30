@@ -451,12 +451,15 @@ void main() {
           ),
         );
         await tester.pump();
-        await tester.tap(find.text('Map'));
+        await tester.tap(find.text('Map').hitTestable());
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 100));
         // Receiver and Terrain now live in the Map Filters sheet.
         expect(find.byKey(const ValueKey('map-receiver')), findsNothing);
-        await tester.tap(find.byKey(const ValueKey('filters-button')));
+        // Both pages keep a Filters button in the tree; tap the visible one.
+        await tester.tap(
+          find.byKey(const ValueKey('filters-button')).hitTestable(),
+        );
         await tester.pumpAndSettle();
         final sheetScroll = find.descendant(
           of: find.byKey(const ValueKey('filters-sheet')),

@@ -579,6 +579,7 @@ class _FiltersSheetState extends State<FiltersSheet> {
           Divider(height: 1, color: AppTheme.hairline),
           Expanded(
             child: ListView(
+              key: const ValueKey('filters-sheet-list'),
               controller: widget.scrollController,
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
               children: [
@@ -1047,50 +1048,56 @@ class _DropdownRow<T> extends StatelessWidget {
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<T>(
-                  key: ValueKey(keyName),
-                  value: value,
-                  isExpanded: true,
-                  // Room for the two-line label + value selected item.
-                  itemHeight: 64,
-                  borderRadius: BorderRadius.circular(14),
-                  dropdownColor: AppTheme.cardHigh,
-                  icon: Icon(
-                    Icons.expand_more_rounded,
-                    color: AppTheme.textSecondary,
-                  ),
-                  items: items,
-                  onChanged: onChanged,
-                  selectedItemBuilder: (context) => [
-                    for (final item in items)
-                      Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            label,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              color: AppTheme.textSecondary,
-                            ),
-                          ),
-                          DefaultTextStyle.merge(
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: active
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                              color: AppTheme.textPrimary,
-                            ),
-                            child: item.child,
-                          ),
-                        ],
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: AppTheme.textSecondary,
                       ),
-                  ],
-                ),
+                    ),
+                  ),
+                  DropdownButtonHideUnderline(
+                    child: DropdownButton<T>(
+                      key: ValueKey(keyName),
+                      value: value,
+                      isExpanded: true,
+                      borderRadius: BorderRadius.circular(14),
+                      dropdownColor: AppTheme.cardHigh,
+                      icon: Icon(
+                        Icons.expand_more_rounded,
+                        color: AppTheme.textSecondary,
+                      ),
+                      items: items,
+                      onChanged: onChanged,
+                      selectedItemBuilder: (context) => [
+                        for (final item in items)
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: DefaultTextStyle.merge(
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: active
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                color: AppTheme.textPrimary,
+                              ),
+                              child: item.child,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
