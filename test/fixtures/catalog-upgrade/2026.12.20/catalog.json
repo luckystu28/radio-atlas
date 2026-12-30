@@ -1,0 +1,62 @@
+{
+  "version": "2026.12.20",
+  "services": [
+    "Public Safety",
+    "Amateur/Ham",
+    "Broadcast FM/AM",
+    "GMRS/FRS",
+    "Aviation",
+    "Marine",
+    "NOAA Weather",
+    "Business/Industrial",
+    "CB/MURS"
+  ],
+  "sources": [
+    "FCC ULS",
+    "FCC FM Query",
+    "FCC AM Query",
+    "NOAA/NWS",
+    "OurAirports",
+    "HearHam",
+    "National allocation"
+  ],
+  "national": 1,
+  "states": [
+    {
+      "code": "FL",
+      "name": "Florida",
+      "fips": "12",
+      "count": 2,
+      "bytes": 202,
+      "counties": [
+        [
+          "12001",
+          "Alachua County",
+          29.6757,
+          -82.3572,
+          29.4172,
+          29.9453,
+          -82.6586,
+          -82.0494,
+          1
+        ],
+        [
+          "12009",
+          "Brevard County",
+          28.2983,
+          -80.7003,
+          27.8221,
+          28.7913,
+          -80.9873,
+          -80.447,
+          1
+        ]
+      ]
+    }
+  ],
+  "totals": {
+    "records": 3,
+    "by_service": {},
+    "by_source": {}
+  }
+}

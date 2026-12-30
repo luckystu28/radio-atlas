@@ -178,37 +178,49 @@ void main() {
     });
 
     test('upgrading from the previous catalog keeps favorites and imported rows', () async {
-      final index = CatalogIndex.parse(readAsset('assets/catalog/catalog.json'));
-      expect(index.version, '2026.12.29');
-      final upgradeDir = Directory.systemTemp.createTempSync('radio_atlas_upgrade');
-      addTearDown(() => upgradeDir.deleteSync(recursive: true));
-
-      // Lay down the catalog that shipped on main (version 2026.12.20).
-      final oldCatalog = Directory('${upgradeDir.path}/old-catalog')..createSync();
-      final archive = await Process.run('git', ['archive', 'main', 'assets/catalog'], stdoutEncoding: null);
-      expect(archive.exitCode, 0, reason: 'git archive main assets/catalog');
-      final tar = File('${upgradeDir.path}/old.tar')..writeAsBytesSync(archive.stdout as List<int>);
-      final untar = await Process.run('tar', ['-xf', tar.path, '-C', oldCatalog.path]);
-      expect(untar.exitCode, 0);
-      final oldRoot = '${oldCatalog.path}/assets/catalog';
-      final oldIndex = CatalogIndex.parse(File('$oldRoot/catalog.json').readAsStringSync());
+      // Small committed fixtures cut from the two catalog versions, so this
+      // test needs neither git history nor a full catalog reload.
+      const oldRoot = 'test/fixtures/catalog-upgrade/2026.12.20';
+      const newRoot = 'test/fixtures/catalog-upgrade/2026.12.29';
+      final oldIndex = CatalogIndex.parse(readAsset('$oldRoot/catalog.json'));
+      final newJson = readAsset('$newRoot/catalog.json');
+      final newIndex = CatalogIndex.parse(newJson);
+      final bundled = CatalogIndex.parse(
+        readAsset('assets/catalog/catalog.json'),
+      );
       expect(oldIndex.version, '2026.12.20');
+      expect(newIndex.version, '2026.12.29');
+      expect(newIndex.version, bundled.version);
 
+      final upgradeDir = Directory.systemTemp.createTempSync(
+        'radio_atlas_upgrade',
+      );
       final dbPath = '${upgradeDir.path}/old.sqlite';
-      AppDatabase.openFile(dbPath).close();
-      await CatalogSeeder.seedFile(dbPath, File('$oldRoot/catalog.json').readAsStringSync(),
-          (code) async => File('$oldRoot/$code.bin').readAsBytesSync());
+      await CatalogSeeder.seedFile(
+        dbPath,
+        readAsset('$oldRoot/catalog.json'),
+        (code) async => File('$oldRoot/$code.bin').readAsBytesSync(),
+      );
       final old = AppDatabase.openFile(dbPath);
       expect(old.getMeta(CatalogSeeder.versionKey), '2026.12.20');
-      expect(old.frequencyCount(), 947531);
-      String? toneOf(AppDatabase db, String call, double hz) => db.raw
-          .select("SELECT tone FROM frequencies WHERE source = 'HearHam' AND callsign = ? AND frequency_hz = ?", [call, hz])
-          .first['tone'] as String?;
+      expect(old.frequencyCount(), 3);
+      String? toneOf(AppDatabase db, String call, double hz) =>
+          db.raw.select(
+                "SELECT tone FROM frequencies WHERE source = 'HearHam' AND callsign = ? AND frequency_hz = ?",
+                [call, hz],
+              ).first['tone']
+              as String?;
       expect(toneOf(old, 'KI4SWB', 442400000), '65.0');
 
       // A favorite on a bundled repeater, plus a user-imported channel.
       final fav = old
-          .query(const FrequencyQuery(text: 'KI4SWB', repeatersOnly: true, limit: 50))
+          .query(
+            const FrequencyQuery(
+              text: 'KI4SWB',
+              repeatersOnly: true,
+              limit: 50,
+            ),
+          )
           .items
           .firstWhere((r) => r.frequencyHz == 442400000);
       old.setFavorite(fav.id!, true);
@@ -226,35 +238,76 @@ void main() {
         ),
       ]);
 
-      // Upgrade to the bundled catalog, the way the app does on launch.
-      expect(CatalogSeeder.needsSeed(old, index), isTrue);
+      // Upgrade to the new catalog, the way the app does on launch.
+      expect(CatalogSeeder.needsSeed(old, newIndex), isTrue);
       old.close();
-      await CatalogSeeder.seedFile(dbPath, readAsset('assets/catalog/catalog.json'), loadStateFile);
+      await CatalogSeeder.seedFile(
+        dbPath,
+        newJson,
+        (code) async => File('$newRoot/$code.bin').readAsBytesSync(),
+      );
       final upgraded = AppDatabase.openFile(dbPath);
-      addTearDown(upgraded.close);
+      addTearDown(() {
+        upgraded.close();
+        upgradeDir.deleteSync(recursive: true);
+      });
 
       expect(upgraded.getMeta(CatalogSeeder.versionKey), '2026.12.29');
-      expect(CatalogSeeder.needsSeed(upgraded, index), isFalse);
-      // Bundled rows refreshed.
+      expect(CatalogSeeder.needsSeed(upgraded, newIndex), isFalse);
+      // Bundled rows refreshed: changed tone, new row added, removed row gone.
       expect(toneOf(upgraded, 'KI4SWB', 442400000), 'DPL 065');
       expect(
-        upgraded.raw.select("SELECT COUNT(*) AS n FROM frequencies WHERE source = 'HearHam'").first['n'],
-        12449,
+        toneOf(upgraded, 'KI4SWB', 442400000),
+        toneOf(db, 'KI4SWB', 442400000),
+      );
+      expect(toneOf(upgraded, 'KI4SWB', 147480000), '107.2');
+      expect(
+        upgraded.raw
+            .select(
+              "SELECT COUNT(*) AS n FROM frequencies WHERE callsign = 'KWI827'",
+            )
+            .first['n'],
+        0,
+      );
+      expect(
+        upgraded.raw
+            .select(
+              "SELECT COUNT(*) AS n FROM frequencies WHERE source = 'HearHam'",
+            )
+            .first['n'],
+        2,
       );
       // Favorite kept on the refreshed bundled row.
       final favAfter = upgraded
-          .query(const FrequencyQuery(text: 'KI4SWB', favoritesOnly: true, limit: 50))
+          .query(
+            const FrequencyQuery(
+              text: 'KI4SWB',
+              favoritesOnly: true,
+              limit: 50,
+            ),
+          )
           .items
           .where((r) => r.frequencyHz == 442400000)
           .toList();
       expect(favAfter, hasLength(1));
       expect(favAfter.single.tone, 'DPL 065');
       // Imported custom row kept.
-      final imported = upgraded.query(const FrequencyQuery(text: 'MYIMPORT', limit: 10)).items;
+      final imported = upgraded
+          .query(const FrequencyQuery(text: 'MYIMPORT', limit: 10))
+          .items;
       expect(imported, hasLength(1));
       expect(imported.single.packId, 'import-csv');
       expect(imported.single.source, 'my file');
-      expect(upgraded.frequencyCount(), 947536 + 1);
+      expect(upgraded.frequencyCount(), 3 + 1);
+      // Second start does not reload.
+      expect(
+        await CatalogSeeder.seed(
+          upgraded,
+          newIndex,
+          (code) async => File('$newRoot/$code.bin').readAsBytesSync(),
+        ),
+        0,
+      );
     });
   });
 
