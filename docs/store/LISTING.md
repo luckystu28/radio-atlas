@@ -97,7 +97,7 @@ Reference: [Google Play Data safety guidance](https://support.google.com/googlep
 | Files and docs | Not collected or shared. The user selects files to import locally or chooses a destination for an export. |
 | Calendar, contacts | Not collected or shared. |
 | App activity, web browsing, app info and performance, device or other IDs | Not collected or shared by the developer. No analytics, advertising, or crash-reporting SDKs. |
-| Is all of the user data collected by your app encrypted in transit? | Not applicable if answering No to collection. All map tile requests use HTTPS; cleartext traffic is disabled. |
+| Is all of the user data collected by your app encrypted in transit? | Not applicable if answering No to collection. All map tile requests and catalog update checks and downloads use HTTPS; cleartext traffic is disabled. |
 | Do you provide a way for users to request that their data is deleted? | Not applicable in the Data Safety form if no data is collected. Users can delete local packs and map data in the app, or clear app storage / uninstall. |
 | Does the app allow users to create an account? | No. Account deletion URL: not applicable. |
 | Independent security review | No. |
@@ -107,6 +107,7 @@ Reference: [Google Play Data safety guidance](https://support.google.com/googlep
 
 - Google Play does not require disclosure of data that is accessed and processed only on the device. Radio Atlas uses location only to show the user's position, sort and filter nearby frequencies, and calculate distance, bearing, and estimated range. The app does not request background location.
 - When Strict Offline Mode is off, browsing maps or downloading offline map packs sends HTTPS requests to USGS (`basemap.nationalmap.gov`) or Esri (`server.arcgisonline.com`). Those servers receive the user's IP address, requested tile coordinates, and the app's User-Agent. The app never attaches GPS coordinates. Strict Offline Mode blocks these requests.
+- Starting with 1.4.0, when Strict Offline Mode is off, the app automatically contacts GitHub (`github.com/luckystu28/radio-atlas` release downloads) over HTTPS at startup to check for and download catalog updates. GitHub and the download servers it redirects to receive the user's IP address and standard request information such as the requested file and User-Agent. No GPS coordinates, favorites, imported records, or account identifiers are sent, and the developer does not receive these requests. Strict Offline Mode blocks them. Include this request when confirming the Data Safety answers below.
 - **Confirm before submitting:** Google's definition of collection includes data transmitted by the app to third-party servers, even when the developer does not receive it. Google also says that location inferred from IP addresses can count as location data. We cannot verify how long USGS and Esri retain their request logs, so those requests should not be assumed to be ephemeral. If Play Console or the developer considers the map requests reportable, use the conservative alternative below instead of **No**.
 
 **Conservative alternative for map tile requests**
@@ -144,7 +145,7 @@ Expected rating: **ESRB Everyone / PEGI 3**, subject to the rating issued by IAR
 | Does the app share the user's current location with other users? | No |
 | Does the app allow digital purchases or in-app purchases? | No |
 | Does the app contain ads? | No |
-| Does the app provide unrestricted access to the internet or a web browser? | No. Network access is limited to map tiles. |
+| Does the app provide unrestricted access to the internet or a web browser? | No. Network access is limited to map tiles and downloading catalog updates from GitHub. |
 | Does the app download or open user content from the internet? | No |
 
 The catalog includes public safety, marine, aviation, and weather channel names as neutral reference information.

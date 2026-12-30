@@ -23,10 +23,10 @@
 <div class="hero-shell privacy-hero">
 <p class="eyebrow">Your privacy</p>
 <h1>Radio Atlas Privacy Policy</h1>
-<p class="updated">Last updated: December 28, 2026</p>
+<p class="updated">Last updated: December 30, 2026</p>
 </div>
 <article class="policy glass">
-<p>Radio Atlas, developed by Luke Stuart, is an offline-first app for exploring US radio frequencies. This policy explains how the app handles information on your device and the optional network requests it makes to display maps.</p>
+<p>Radio Atlas, developed by Luke Stuart, is an offline-first app for exploring US radio frequencies. This policy explains how the app handles information on your device and the network requests it makes to display maps and update the frequency catalog.</p>
 <p class="summary">In short: Radio Atlas has no telemetry, no analytics, no crash reporting, no ads, and no user accounts. The developer does not collect or sell your personal information.</p>
 <h2>Information stored on your device</h2>
 <p>Radio Atlas comes with approximately 947,000 frequency records (947,531 in version 1.3.0). The frequency catalog, your favorites, imported frequency files, offline packs, cached map tiles, locally saved preset exports, and app settings are stored locally on your device. The app processes them there and does not upload this information to the developer.</p>
@@ -46,8 +46,11 @@
 <p>These are standard HTTP(S) tile requests. The map provider receives your IP address, the tile coordinates (zoom level and the map grid position), the Radio Atlas User-Agent (<code>RadioAtlas/1.1 (com.radioatlas.radio_atlas)</code>), and other standard request information. Radio Atlas does not attach your GPS coordinates or any account identifier to these requests. However, the requested tile area, together with your IP address, can indicate which geographic area you are viewing, including the area around your location if you have centered the map on it.</p>
 <p>The developer does not receive these requests. USGS and Esri handle them under their own policies: <a href="https://www.usgs.gov/office-of-the-director/privacy-policies" rel="noreferrer">USGS website policies</a> and <a href="https://www.esri.com/en-us/privacy/overview" rel="noreferrer">Esri privacy policy</a>. Downloaded tiles are cached on your device so they can be shown again without another request.</p>
 <p>If an Esri tile is unavailable, the app may request the corresponding USGS Topo tile instead.</p>
+<h2>Catalog updates</h2>
+<p>Starting with Radio Atlas 1.4.0, when Strict Offline Mode is off, the app automatically contacts GitHub over HTTPS at startup to check for a newer frequency catalog. You can also run this check manually from Settings. If a newer catalog is available, the app downloads it from GitHub, verifies its checksum, and stores it on your device. The update keeps your favorites and imported records.</p>
+<p>GitHub and the download servers it redirects to receive your IP address and standard request information, such as the requested file and User-Agent. These requests do not attach your GPS coordinates, favorites, imported records, or any account identifier. The developer does not receive these requests. GitHub handles them under the <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" rel="noreferrer">GitHub Privacy Statement</a>. If the update check or download fails, the app continues to use the catalog already on your device.</p>
 <h2>Strict Offline Mode</h2>
-<p>Turn on <strong>Strict Offline Mode</strong> in <strong>Import &amp; Settings</strong> to block all outbound network requests from Radio Atlas, including requests for map tiles. The app then uses the bundled frequency catalog and any map tiles already cached on your device. This setting is saved on your device and remains in effect until you turn it off.</p>
+<p>Turn on <strong>Strict Offline Mode</strong> in <strong>Import &amp; Settings</strong> to block all outbound network requests from Radio Atlas, including requests for map tiles and catalog updates. The app then uses the frequency catalog and any map tiles already stored on your device. This setting is saved on your device and remains in effect until you turn it off.</p>
 <p>Strict Offline Mode applies to Radio Atlas itself. It does not control separate actions you take outside the app, such as saving an exported file to a cloud provider or opening a website yourself.</p>
 <h2>Data sources</h2>
 <p>The bundled catalog is compiled from public data before the app is released. Radio Atlas does not contact these data providers while you use the app.</p>
@@ -101,7 +104,7 @@
 </ul>
 </div>
 </div>
-<div class="footer-bottom"><span>Radio Atlas · Luke Stuart</span><span>This website uses no analytics, advertising, or tracking.</span></div>
+<div class="footer-bottom"><span>Radio Atlas · <a href="../">App Versed</a></span><span>This website uses no analytics, advertising, or tracking.</span></div>
 </div>
 </footer>
 </body>
