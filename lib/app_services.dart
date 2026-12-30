@@ -23,7 +23,7 @@ class AppServices {
     this.usePlaceholderTiles = false,
   });
 
-  final AppDatabase db;
+  AppDatabase db;
   final NetworkGate networkGate;
   final PackManager packManager;
   final TileCache tileCache;
@@ -35,6 +35,12 @@ class AppServices {
   List<CountyRef> get counties => index.counties;
 
   Directory get exportDir => Directory(p.join(rootDir.path, 'exports'));
+
+  /// Swap the live DB handle after a catalog upgrade reseeded the file.
+  void replaceDatabase(AppDatabase next) {
+    db = next;
+    packManager.replaceDatabase(next);
+  }
 
   static Future<Uint8List> _bundledState(String code) async =>
       (await rootBundle.load('assets/catalog/$code.bin')).buffer.asUint8List();

@@ -120,6 +120,33 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
                 const Divider(),
                 ListTile(
+                key: const ValueKey('check-catalog-updates'),
+                leading: _IconBadge(
+                  icon: Icons.cloud_sync_outlined,
+                  color: AppTheme.cyan,
+                  small: true,
+                ),
+                title: const Text('Check for catalog updates', style: TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: Text(
+                  controller.catalogUpdateBusy
+                      ? 'Checking…'
+                      : (controller.lastCatalogUpdate?.message ??
+                          'Downloads newer offline catalogs when online'),
+                  style: TextStyle(color: AppTheme.textSecondary, fontSize: 12.5),
+                ),
+                trailing: controller.catalogUpdateBusy
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Icon(Icons.refresh_rounded, color: AppTheme.teal),
+                onTap: controller.catalogUpdateBusy
+                    ? null
+                    : () => controller.checkCatalogUpdate(manual: true),
+              ),
+              const Divider(height: 1),
+              ListTile(
                   leading: _IconBadge(icon: Icons.tune_rounded, color: AppTheme.violet),
                   title: const Text('Radio preset generator', style: TextStyle(fontWeight: FontWeight.w600)),
                   subtitle: Text(

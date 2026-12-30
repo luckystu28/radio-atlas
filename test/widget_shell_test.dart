@@ -46,16 +46,16 @@ void main() {
 
     expect(find.text('Explore'), findsWidgets);
     expect(find.text('Map'), findsOneWidget);
-    expect(find.text('Offline Packs'), findsOneWidget);
-    expect(find.text('Import & Settings'), findsOneWidget);
+    expect(find.text('Offline'), findsOneWidget);
+    expect(find.text('Settings'), findsOneWidget);
     expect(find.textContaining('Hz'), findsWidgets);
 
-    await tester.tap(find.text('Offline Packs'));
+    await tester.tap(find.text('Offline'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
     expect(find.text('Storage'), findsOneWidget);
 
-    await tester.tap(find.text('Import & Settings'));
+    await tester.tap(find.text('Settings'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
     expect(find.text('Strict Offline Mode (Zero API Calls)'), findsOneWidget);
@@ -146,7 +146,7 @@ void main() {
     expect(controller.mapStyle.name, 'satellite');
     expect(find.textContaining('Maxar'), findsOneWidget);
 
-    await tester.tap(find.text('Offline Packs'));
+    await tester.tap(find.text('Offline'));
     await tester.pump(const Duration(milliseconds: 100));
     await tester.enterText(find.byType(TextField).last, 'lancaster, pa');
     await tester.pump();

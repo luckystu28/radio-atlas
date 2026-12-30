@@ -77,6 +77,7 @@ class RadioSchema {
     'CREATE INDEX IF NOT EXISTS idx_freq_list ON frequencies((frequency_hz < 30000000), frequency_hz)',
     'CREATE INDEX IF NOT EXISTS idx_freq_service_county ON frequencies(service_type, county_fips, frequency_hz)',
     'CREATE INDEX IF NOT EXISTS idx_freq_favorites ON frequencies(is_favorite) WHERE is_favorite = 1',
+    'CREATE INDEX IF NOT EXISTS idx_freq_state_city ON frequencies(state_code, city COLLATE NOCASE)',
   ];
 
   static const dropDerived = <String>[
@@ -97,6 +98,7 @@ class RadioSchema {
     'DROP INDEX IF EXISTS idx_freq_list',
     'DROP INDEX IF EXISTS idx_freq_service_county',
     'DROP INDEX IF EXISTS idx_freq_favorites',
+    'DROP INDEX IF EXISTS idx_freq_state_city',
   ];
 
   static const createSearch = <String>[

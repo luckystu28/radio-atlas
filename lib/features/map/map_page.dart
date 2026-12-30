@@ -11,12 +11,12 @@ import '../../app_controller.dart';
 import '../../core/formatters.dart';
 import '../../core/rf/repeater_info.dart';
 import '../../core/geo/geo_math.dart';
-import '../../core/rf/receiver_profile.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/db/app_database.dart';
 import '../../data/models/query_filter.dart';
 import '../../data/packs/map_style.dart';
 import '../../widgets/frequency_tile.dart';
+import '../../widgets/filter_bar.dart';
 import '../../widgets/region_picker.dart';
 import '../../widgets/ui_kit.dart';
 import '../../data/models/frequency_record.dart';
@@ -272,81 +272,7 @@ class _MapPageState extends State<MapPage> {
             child: RegionPicker(onChanged: _jumpToRegion),
           ),
           const SizedBox(height: 4),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Row(
-              children: [
-                FilterChip(
-                  label: const Text('Receivable'),
-                  selected: controller.filter.receivableOnly,
-                  onSelected: (v) => controller.updateFilter(
-                    controller.filter.copyWith(receivableOnly: v),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                FilterChip(
-                  key: const ValueKey('map-filter-repeaters'),
-                  avatar: Icon(
-                    Icons.cell_tower_rounded,
-                    size: 18,
-                    color: controller.filter.repeatersOnly ? AppTheme.teal : AppTheme.textSecondary,
-                  ),
-                  label: const Text('Repeaters'),
-                  selected: controller.filter.repeatersOnly,
-                  onSelected: (v) => controller.updateFilter(
-                    controller.filter.copyWith(
-                      repeatersOnly: v,
-                      toneOnly: v ? controller.filter.toneOnly : false,
-                    ),
-                  ),
-                ),
-                if (controller.filter.repeatersOnly) ...[
-                  const SizedBox(width: 8),
-                  FilterChip(
-                    key: const ValueKey('map-filter-has-tone'),
-                    label: const Text('Has PL tone'),
-                    selected: controller.filter.toneOnly,
-                    onSelected: (v) => controller.updateFilter(
-                      controller.filter.copyWith(toneOnly: v),
-                    ),
-                  ),
-                ],
-                const SizedBox(width: 12),
-                DropdownButton<String?>(
-                  value: controller.filter.serviceType,
-                  items: [
-                    const DropdownMenuItem(value: null, child: Text('All services')),
-                    for (final s in controller.services.index.services)
-                      DropdownMenuItem(value: s, child: Text(s)),
-                  ],
-                  onChanged: (v) => controller.updateFilter(
-                    controller.filter.copyWith(serviceType: v, clearService: v == null),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                DropdownButton<ReceiverKind>(
-                  value: controller.receiver.kind,
-                  items: ReceiverProfile.all
-                      .map((p) => DropdownMenuItem(value: p.kind, child: Text(p.label)))
-                      .toList(),
-                  onChanged: (kind) {
-                    if (kind != null) controller.setReceiver(ReceiverProfile.byKind(kind));
-                  },
-                ),
-                const SizedBox(width: 12),
-                DropdownButton<TerrainPreset>(
-                  value: controller.terrain,
-                  items: TerrainPreset.values
-                      .map((t) => DropdownMenuItem(value: t, child: Text(t.label)))
-                      .toList(),
-                  onChanged: (value) {
-                    if (value != null) controller.setTerrain(value);
-                  },
-                ),
-              ],
-            ),
-          ),
+          const AtlasFilterBar(dense: true, showNationwide: false),
           ValueListenableBuilder<String?>(
             valueListenable: cache.problem,
             builder: (_, problem, _) => problem == null || controller.strictOffline

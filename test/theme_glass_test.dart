@@ -187,7 +187,7 @@ void main() {
       framed(ChangeNotifierProvider.value(value: controller, child: const RadioAtlasApp())),
     );
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.text('Import & Settings'));
+    await tester.tap(find.text('Settings'));
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.byType(AppearanceSection), findsOneWidget);
     expect(find.byType(GlassWavePreview), findsNWidgets(AtlasThemeSpec.all.length));
@@ -282,7 +282,7 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 600));
 
-        for (final tab in ['Offline Packs', 'Import & Settings']) {
+        for (final tab in ['Offline', 'Settings']) {
           await tester.tap(find.text(tab));
           await tester.pump(const Duration(milliseconds: 400));
           expect(tester.takeException(), isNull, reason: '$tab $tag');

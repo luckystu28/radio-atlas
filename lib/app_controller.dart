@@ -12,6 +12,7 @@ import 'core/rf/receiver_profile.dart';
 import 'data/importers/csv_importer.dart';
 import 'data/importers/json_importer.dart';
 import 'data/importers/sqlite_importer.dart';
+import 'data/catalog/catalog_update_service.dart';
 import 'data/db/app_database.dart';
 import 'data/models/frequency_record.dart';
 import 'data/models/pack_info.dart';
@@ -43,6 +44,8 @@ class AppController extends ChangeNotifier {
   PresetOptions presetOptions = const PresetOptions();
   PresetSourceKind presetSource = PresetSourceKind.currentFilter;
   String? lastExportPath;
+  CatalogUpdateResult? lastCatalogUpdate;
+  bool catalogUpdateBusy = false;
 
   GeoPoint get observer =>
       droppedPin ?? userLocation ?? const GeoPoint(39.8283, -98.5795);
@@ -62,6 +65,9 @@ class AppController extends ChangeNotifier {
     await refresh();
     packs = services.packManager.catalog();
     storage = services.packManager.storageBreakdown();
+    // Offline-first freshness: fire-and-forget; Strict Offline Mode no-ops.
+    // ignore: unawaited_futures
+    checkCatalogUpdate();
   }
 
   Future<void> refresh() async {
@@ -409,6 +415,14 @@ class AppController extends ChangeNotifier {
             limit: 5000,
           ),
         );
+      case PresetSourceKind.repeaters:
+        return services.db.queryAll(
+          filter.copyWith(
+            repeatersOnly: true,
+            origin: observer,
+            limit: 5000,
+          ),
+        );
       case PresetSourceKind.state:
         return services.db.queryAll(
           filter.copyWith(origin: observer, limit: 5000),
@@ -454,4 +468,39 @@ class AppController extends ChangeNotifier {
     presetSource = source;
     notifyListeners();
   }
+
+  /// Background catalog freshness check. No-ops when Strict Offline Mode is on.
+  Future<CatalogUpdateResult> checkCatalogUpdate({bool manual = false}) async {
+    if (strictOffline) {
+      final blocked = CatalogUpdateResult(
+        outcome: CatalogUpdateOutcome.blockedOffline,
+        localVersion: services.db.getMeta('catalog_version'),
+        message: 'Strict Offline Mode',
+      );
+      lastCatalogUpdate = blocked;
+      notifyListeners();
+      return blocked;
+    }
+    catalogUpdateBusy = true;
+    notifyListeners();
+    final service = CatalogUpdateService(
+      db: services.db,
+      networkGate: services.networkGate,
+      rootDir: services.rootDir,
+      onDbReopened: (path) {
+        final reopened = AppDatabase.openFile(path);
+        services.replaceDatabase(reopened);
+        return reopened;
+      },
+    );
+    final result = await service.checkInBackground();
+    lastCatalogUpdate = result;
+    catalogUpdateBusy = false;
+    if (result.didUpdate) {
+      await refresh();
+    }
+    notifyListeners();
+    return result;
+  }
+
 }

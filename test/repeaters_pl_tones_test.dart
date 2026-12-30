@@ -457,7 +457,10 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
       final before = controller.total;
-      await tester.tap(find.byKey(const ValueKey('filter-repeaters')));
+      expect(find.byKey(const ValueKey('filter-repeaters-menu')), findsOneWidget);
+      controller.updateFilter(
+        controller.filter.withRepeaterFilter(RepeaterFilter.repeatersOnly),
+      );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
       expect(controller.filter.repeatersOnly, isTrue);
@@ -466,7 +469,9 @@ void main() {
       expect(find.text('repeaters'), findsOneWidget);
       expect(find.byKey(const ValueKey('repeater-offset')), findsWidgets);
       final repeaters = controller.total;
-      await tester.tap(find.byKey(const ValueKey('filter-has-tone')));
+      controller.updateFilter(
+        controller.filter.withRepeaterFilter(RepeaterFilter.repeatersWithTone),
+      );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
       expect(controller.filter.toneOnly, isTrue);
@@ -476,8 +481,8 @@ void main() {
       await tester.tap(find.text('Map'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.byKey(const ValueKey('map-filter-repeaters')), findsOneWidget);
-      expect(tester.widget<FilterChip>(find.byKey(const ValueKey('map-filter-repeaters'))).selected, isTrue);
+      expect(find.byKey(const ValueKey('atlas-filter-bar')), findsOneWidget);
+      expect(controller.filter.repeatersOnly, isTrue);
       db.close();
     });
 

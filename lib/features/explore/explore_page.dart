@@ -6,6 +6,7 @@ import '../../core/formatters.dart';
 import '../../core/theme/app_theme.dart';
 import '../../widgets/frequency_tile.dart';
 import '../../widgets/region_picker.dart';
+import '../../widgets/filter_bar.dart';
 import '../../widgets/ui_kit.dart';
 import '../../widgets/wave_background.dart';
 import '../detail/frequency_detail_sheet.dart';
@@ -21,18 +22,6 @@ class ExplorePage extends StatefulWidget {
 class _ExplorePageState extends State<ExplorePage> {
   final _search = TextEditingController();
   final _scroll = ScrollController();
-
-  static const services = [
-    'Public Safety',
-    'Amateur/Ham',
-    'Broadcast FM/AM',
-    'GMRS/FRS',
-    'Aviation',
-    'Marine',
-    'NOAA Weather',
-    'Business/Industrial',
-    'CB/MURS',
-  ];
 
   @override
   void initState() {
@@ -78,106 +67,8 @@ class _ExplorePageState extends State<ExplorePage> {
             },
             onChanged: () => setState(() {}),
           ),
-          SizedBox(
-            height: 52,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              children: [
-                FilterChip(
-                  avatar: Icon(
-                    filter.favoritesOnly ? Icons.star_rounded : Icons.star_outline_rounded,
-                    size: 18,
-                    color: filter.favoritesOnly ? AppTheme.amber : AppTheme.textSecondary,
-                  ),
-                  label: const Text('Favorites'),
-                  selected: filter.favoritesOnly,
-                  onSelected: (v) => controller.updateFilter(
-                    filter.copyWith(favoritesOnly: v),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                FilterChip(
-                  key: const ValueKey('filter-repeaters'),
-                  avatar: Icon(
-                    Icons.cell_tower_rounded,
-                    size: 18,
-                    color: filter.repeatersOnly ? AppTheme.teal : AppTheme.textSecondary,
-                  ),
-                  label: const Text('Repeaters'),
-                  selected: filter.repeatersOnly,
-                  onSelected: (v) => controller.updateFilter(
-                    filter.copyWith(repeatersOnly: v, toneOnly: v ? filter.toneOnly : false),
-                  ),
-                ),
-                if (filter.repeatersOnly) ...[
-                  const SizedBox(width: 8),
-                  FilterChip(
-                    key: const ValueKey('filter-has-tone'),
-                    avatar: Icon(
-                      Icons.graphic_eq_rounded,
-                      size: 18,
-                      color: filter.toneOnly ? AppTheme.teal : AppTheme.textSecondary,
-                    ),
-                    label: const Text('Has PL tone'),
-                    selected: filter.toneOnly,
-                    onSelected: (v) => controller.updateFilter(
-                      filter.copyWith(toneOnly: v),
-                    ),
-                  ),
-                ],
-                const SizedBox(width: 8),
-                FilterChip(
-                  avatar: Icon(
-                    Icons.sensors_rounded,
-                    size: 18,
-                    color: filter.receivableOnly ? AppTheme.teal : AppTheme.textSecondary,
-                  ),
-                  label: const Text('Receivable'),
-                  selected: filter.receivableOnly,
-                  onSelected: (v) => controller.updateFilter(
-                    filter.copyWith(receivableOnly: v, origin: controller.observer),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                FilterChip(
-                  avatar: Icon(
-                    Icons.public_rounded,
-                    size: 18,
-                    color: filter.includeNationwide ? AppTheme.teal : AppTheme.textSecondary,
-                  ),
-                  label: const Text('Nationwide'),
-                  selected: filter.includeNationwide,
-                  onSelected: (v) => controller.updateFilter(
-                    filter.copyWith(includeNationwide: v),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Container(width: 1, margin: const EdgeInsets.symmetric(vertical: 6), color: AppTheme.hairline),
-                const SizedBox(width: 8),
-                ...services.map(
-                  (service) => Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: FilterChip(
-                      avatar: Container(
-                        width: 10,
-                        height: 10,
-                        decoration: BoxDecoration(color: serviceColor(service), shape: BoxShape.circle),
-                      ),
-                      label: Text(service),
-                      selected: filter.serviceType == service,
-                      onSelected: (v) => controller.updateFilter(
-                        filter.copyWith(
-                          serviceType: v ? service : null,
-                          clearService: !v,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+          const AtlasFilterBar(dense: true, showNationwide: true),
+
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: 12),
             child: RegionPicker(),

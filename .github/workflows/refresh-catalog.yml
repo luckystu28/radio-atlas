@@ -1,0 +1,93 @@
+name: Refresh catalog
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Weekly Sunday 06:00 UTC
+    - cron: "0 6 * * 0"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-catalog
+  cancel-in-progress: true
+
+jobs:
+  refresh:
+    name: Rebuild & publish catalog snapshot
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install catalog build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          if [ -f tools/catalog/requirements.txt ]; then
+            pip install -r tools/catalog/requirements.txt
+          fi
+
+      - name: Rebuild catalog
+        run: |
+          python tools/catalog/build_catalog.py
+          test -f assets/catalog/catalog.json
+
+      - name: Build pack + manifest
+        id: pack
+        run: |
+          set -euo pipefail
+          VERSION=$(python -c "import json; print(json.load(open('assets/catalog/catalog.json'))['version'])")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          mkdir -p /tmp/catalog-pack
+          cp assets/catalog/catalog.json /tmp/catalog-pack/
+          cp assets/catalog/*.bin /tmp/catalog-pack/
+          (
+            cd /tmp/catalog-pack
+            zip -qr "/tmp/radio-atlas-catalog-$VERSION.zip" .
+          )
+          SHA=$(sha256sum "/tmp/radio-atlas-catalog-$VERSION.zip" | awk '{print $1}')
+          PACK_URL="https://github.com/${{ github.repository }}/releases/download/catalog-$VERSION/radio-atlas-catalog-$VERSION.zip"
+          python - <<PY
+          import json, pathlib
+          version = "$VERSION"
+          sha = "$SHA"
+          pack_url = "$PACK_URL"
+          manifest = {
+              "catalog_version": version,
+              "version": version,
+              "sha256": sha,
+              "pack_url": pack_url,
+              "published_at": __import__("datetime").datetime.utcnow().isoformat() + "Z",
+          }
+          pathlib.Path("/tmp/manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+          print(json.dumps(manifest, indent=2))
+          PY
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release (catalog snapshot)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: catalog-${{ steps.pack.outputs.version }}
+          name: Catalog ${{ steps.pack.outputs.version }}
+          body: |
+            Offline catalog snapshot `${{ steps.pack.outputs.version }}`.
+
+            Manifest:
+            ```json
+            $(cat /tmp/manifest.json)
+            ```
+
+            This release is published by `.github/workflows/refresh-catalog.yml`
+            (manual + weekly). It does **not** push to `main`.
+          files: |
+            /tmp/radio-atlas-catalog-${{ steps.pack.outputs.version }}.zip
+            /tmp/manifest.json
+          fail_on_unmatched_files: true
+          make_latest: false
