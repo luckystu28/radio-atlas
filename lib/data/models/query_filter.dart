@@ -14,6 +14,8 @@ class FrequencyQuery {
     this.favoritesOnly = false,
     this.receivableOnly = false,
     this.includeNationwide = true,
+    this.repeatersOnly = false,
+    this.toneOnly = false,
     this.origin,
     this.maxDistanceKm,
     this.limit = 50,
@@ -36,6 +38,13 @@ class FrequencyQuery {
 
   /// Adds nationwide channels (FRS, marine, interop) to state and county lists.
   final bool includeNationwide;
+
+  /// Only repeaters: HearHam repeaters and nodes, plus channels whose notes
+  /// say repeater or that have a separate input frequency.
+  final bool repeatersOnly;
+
+  /// Only channels with a stored PL/CTCSS or DCS tone.
+  final bool toneOnly;
   final GeoPoint? origin;
   final double? maxDistanceKm;
   final int limit;
@@ -56,6 +65,8 @@ class FrequencyQuery {
     bool? favoritesOnly,
     bool? receivableOnly,
     bool? includeNationwide,
+    bool? repeatersOnly,
+    bool? toneOnly,
     GeoPoint? origin,
     double? maxDistanceKm,
     int? limit,
@@ -82,6 +93,8 @@ class FrequencyQuery {
       favoritesOnly: favoritesOnly ?? this.favoritesOnly,
       receivableOnly: receivableOnly ?? this.receivableOnly,
       includeNationwide: includeNationwide ?? this.includeNationwide,
+      repeatersOnly: repeatersOnly ?? this.repeatersOnly,
+      toneOnly: toneOnly ?? this.toneOnly,
       origin: origin ?? this.origin,
       maxDistanceKm: maxDistanceKm ?? this.maxDistanceKm,
       limit: limit ?? this.limit,

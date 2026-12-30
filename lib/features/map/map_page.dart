@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 
 import '../../app_controller.dart';
 import '../../core/formatters.dart';
+import '../../core/rf/repeater_info.dart';
 import '../../core/geo/geo_math.dart';
 import '../../core/rf/receiver_profile.dart';
 import '../../core/theme/app_theme.dart';
@@ -283,6 +284,34 @@ class _MapPageState extends State<MapPage> {
                     controller.filter.copyWith(receivableOnly: v),
                   ),
                 ),
+                const SizedBox(width: 8),
+                FilterChip(
+                  key: const ValueKey('map-filter-repeaters'),
+                  avatar: Icon(
+                    Icons.cell_tower_rounded,
+                    size: 18,
+                    color: controller.filter.repeatersOnly ? AppTheme.teal : AppTheme.textSecondary,
+                  ),
+                  label: const Text('Repeaters'),
+                  selected: controller.filter.repeatersOnly,
+                  onSelected: (v) => controller.updateFilter(
+                    controller.filter.copyWith(
+                      repeatersOnly: v,
+                      toneOnly: v ? controller.filter.toneOnly : false,
+                    ),
+                  ),
+                ),
+                if (controller.filter.repeatersOnly) ...[
+                  const SizedBox(width: 8),
+                  FilterChip(
+                    key: const ValueKey('map-filter-has-tone'),
+                    label: const Text('Has PL tone'),
+                    selected: controller.filter.toneOnly,
+                    onSelected: (v) => controller.updateFilter(
+                      controller.filter.copyWith(toneOnly: v),
+                    ),
+                  ),
+                ],
                 const SizedBox(width: 12),
                 DropdownButton<String?>(
                   value: controller.filter.serviceType,
@@ -594,6 +623,23 @@ class _SelectedChannelBar extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 12.5, color: AppTheme.textSecondary),
                     ),
+                    if (RepeaterInfo.isRepeater(record))
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(
+                          [
+                            if (RepeaterInfo.offsetLabel(record) != null)
+                              RepeaterInfo.offsetLabel(record) == 'Simplex'
+                                  ? 'Simplex'
+                                  : 'Offset ${RepeaterInfo.offsetLabel(record)}',
+                            RepeaterTones.of(record).cardLabel ?? 'No PL tone listed',
+                          ].join(' · '),
+                          key: const ValueKey('map-repeater-tones'),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTheme.mono(size: 12.5, weight: FontWeight.w600, color: AppTheme.textPrimary),
+                        ),
+                      ),
                   ],
                 ),
               ),

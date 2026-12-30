@@ -466,8 +466,27 @@ class AppDatabase {
     if (query.favoritesOnly) {
       where.add('f.is_favorite = 1');
     }
+    if (query.repeatersOnly) {
+      where.add(repeaterSql);
+    }
+    if (query.toneOnly) {
+      where.add(toneSql);
+    }
     return _Where(where: where.join(' AND '), args: args, join: join);
   }
+
+  /// Matches [RepeaterInfo.isRepeater]: HearHam repeaters and nodes, channels
+  /// whose notes say repeater, and channels with a separate input frequency.
+  static const repeaterSql =
+      "(f.source = 'HearHam' OR lower(COALESCE(f.notes, '')) LIKE '%repeater%' "
+      "OR (f.input_frequency_hz IS NOT NULL AND abs(f.input_frequency_hz - f.frequency_hz) > 1))";
+
+  /// Channels with a PL/CTCSS or DCS tone. Colour-code, NAC and RAN-only
+  /// values (stored as `CC 1`, `NAC 293`, `RAN 1`) do not count.
+  static const toneSql =
+      "((f.tone IS NOT NULL AND trim(f.tone) NOT IN ('', '|') "
+      "AND f.tone NOT LIKE 'CC %' AND f.tone NOT LIKE 'NAC %' AND f.tone NOT LIKE 'RAN %') "
+      "OR (f.dpl IS NOT NULL AND f.dpl <> ''))";
 
   /// Lets people type "155.34" or "1020" (AM kHz) into the search box.
   (double, double)? _typedFrequency(String? raw) {

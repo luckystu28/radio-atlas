@@ -98,6 +98,36 @@ class _ExplorePageState extends State<ExplorePage> {
                 ),
                 const SizedBox(width: 8),
                 FilterChip(
+                  key: const ValueKey('filter-repeaters'),
+                  avatar: Icon(
+                    Icons.cell_tower_rounded,
+                    size: 18,
+                    color: filter.repeatersOnly ? AppTheme.teal : AppTheme.textSecondary,
+                  ),
+                  label: const Text('Repeaters'),
+                  selected: filter.repeatersOnly,
+                  onSelected: (v) => controller.updateFilter(
+                    filter.copyWith(repeatersOnly: v, toneOnly: v ? filter.toneOnly : false),
+                  ),
+                ),
+                if (filter.repeatersOnly) ...[
+                  const SizedBox(width: 8),
+                  FilterChip(
+                    key: const ValueKey('filter-has-tone'),
+                    avatar: Icon(
+                      Icons.graphic_eq_rounded,
+                      size: 18,
+                      color: filter.toneOnly ? AppTheme.teal : AppTheme.textSecondary,
+                    ),
+                    label: const Text('Has PL tone'),
+                    selected: filter.toneOnly,
+                    onSelected: (v) => controller.updateFilter(
+                      filter.copyWith(toneOnly: v),
+                    ),
+                  ),
+                ],
+                const SizedBox(width: 8),
+                FilterChip(
                   avatar: Icon(
                     Icons.sensors_rounded,
                     size: 18,
@@ -163,7 +193,7 @@ class _ExplorePageState extends State<ExplorePage> {
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    'channels',
+                    filter.repeatersOnly ? 'repeaters' : 'channels',
                     style: TextStyle(fontSize: 13, color: AppTheme.textSecondary),
                   ),
                 ),
@@ -185,10 +215,12 @@ class _ExplorePageState extends State<ExplorePage> {
             child: controller.loading && controller.page.isEmpty
                 ? const _LoadingList()
                 : controller.page.isEmpty
-                    ? const EmptyState(
+                    ? EmptyState(
                         icon: Icons.travel_explore_rounded,
                         title: 'No channels match',
-                        message: 'Try another search, service or county.',
+                        message: filter.repeatersOnly
+                            ? 'Try another search or state, or turn off Has PL tone.'
+                            : 'Try another search, service or county.',
                       )
                     : ListView.builder(
                         controller: _scroll,
