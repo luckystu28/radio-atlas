@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -19,7 +22,8 @@ class AtlasFilterBar extends StatelessWidget {
     this.showReceivable = true,
     this.showNationwide = false,
     this.showMapControls = false,
-    this.dense = false,
+    this.topSpacing = AppTheme.sectionGap,
+    this.bottomSpacing = AppTheme.sectionGap,
   });
 
   final bool showFavorites;
@@ -28,7 +32,12 @@ class AtlasFilterBar extends StatelessWidget {
 
   /// Adds the Map-only Receiver and Terrain section to the sheet.
   final bool showMapControls;
-  final bool dense;
+
+  /// Space above the bar.
+  final double topSpacing;
+
+  /// Space below the bar, or below the active-filter chips when shown.
+  final double bottomSpacing;
 
   static const services = [
     'Public Safety',
@@ -53,7 +62,12 @@ class AtlasFilterBar extends StatelessWidget {
     final count = chips.length;
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(12, dense ? 4 : 6, 12, dense ? 2 : 6),
+      padding: EdgeInsets.fromLTRB(
+        AppTheme.pageInset,
+        topSpacing,
+        AppTheme.pageInset,
+        bottomSpacing,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -67,6 +81,7 @@ class AtlasFilterBar extends StatelessWidget {
             ),
             clipBehavior: Clip.antiAlias,
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Expanded(
                   child: InkWell(
@@ -78,20 +93,27 @@ class AtlasFilterBar extends StatelessWidget {
                       showNationwide: showNationwide,
                       showMapControls: showMapControls,
                     ),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 46),
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.tune_rounded,
-                              size: 20,
-                              color: AppTheme.teal,
-                            ),
-                            const SizedBox(width: 8),
-                            Flexible(
-                              child: Text(
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      alignment: Alignment.center,
+                      padding: EdgeInsets.fromLTRB(
+                        AppTheme.filterBarPaddingH,
+                        AppTheme.filterBarPaddingV,
+                        count > 0 ? 8 : AppTheme.filterBarPaddingH,
+                        AppTheme.filterBarPaddingV,
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.tune_rounded,
+                            size: 20,
+                            color: AppTheme.teal,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _BarLabels(
+                              label: Text(
                                 'Filters',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
@@ -102,52 +124,59 @@ class AtlasFilterBar extends StatelessWidget {
                                   color: AppTheme.textPrimary,
                                 ),
                               ),
-                            ),
-                            if (count > 0) ...[
-                              const SizedBox(width: 8),
-                              Container(
-                                key: const ValueKey('filter-count-badge'),
-                                constraints: const BoxConstraints(minWidth: 22),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 7,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  gradient: AppTheme.accentGradient,
-                                  borderRadius: BorderRadius.circular(99),
-                                ),
-                                child: Text(
-                                  '$count',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: AppTheme.onAccent,
+                              summary: Row(
+                                mainAxisAlignment: MainAxisAlignment.end,
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      _summary(controller, chips),
+                                      key: const ValueKey('filters-summary'),
+                                      maxLines: 1,
+                                      softWrap: false,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.end,
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: AppTheme.textSecondary,
+                                      ),
+                                    ),
                                   ),
-                                ),
-                              ),
-                            ],
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                _summary(controller, chips),
-                                key: const ValueKey('filters-summary'),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                textAlign: TextAlign.end,
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  color: AppTheme.textSecondary,
-                                ),
+                                  const SizedBox(width: 2),
+                                  Icon(
+                                    Icons.expand_more_rounded,
+                                    size: 20,
+                                    color: AppTheme.textSecondary,
+                                  ),
+                                ],
                               ),
                             ),
-                            Icon(
-                              Icons.expand_more_rounded,
-                              size: 20,
-                              color: AppTheme.textSecondary,
+                          ),
+                          if (count > 0) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              key: const ValueKey('filter-count-badge'),
+                              constraints: const BoxConstraints(minWidth: 22),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                gradient: AppTheme.accentGradient,
+                                borderRadius: BorderRadius.circular(99),
+                              ),
+                              child: Text(
+                                '$count',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  height: 1.2,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppTheme.onAccent,
+                                ),
+                              ),
                             ),
                           ],
-                        ),
+                        ],
                       ),
                     ),
                   ),
@@ -162,11 +191,16 @@ class AtlasFilterBar extends StatelessWidget {
                     ),
                     style: TextButton.styleFrom(
                       foregroundColor: AppTheme.teal,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      minimumSize: const Size(0, 46),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppTheme.filterBarPaddingH,
+                        vertical: AppTheme.filterBarPaddingV,
+                      ),
+                      minimumSize: const Size(0, 48),
+                      alignment: Alignment.center,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       shape: const RoundedRectangleBorder(),
                     ),
-                    child: const Text('Reset'),
+                    child: const Text('Reset', maxLines: 1, softWrap: false),
                   ),
                 ],
               ],
@@ -174,7 +208,7 @@ class AtlasFilterBar extends StatelessWidget {
           ),
           if (chips.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.only(top: 6),
+              padding: const EdgeInsets.only(top: AppTheme.sectionGap),
               child: Wrap(
                 key: const ValueKey('active-filter-chips'),
                 spacing: 6,
@@ -193,6 +227,82 @@ class AtlasFilterBar extends StatelessWidget {
       return state == null ? 'All states · all channels' : state.name;
     }
     return chips.map((c) => c.label).join(' · ');
+  }
+}
+
+/// Lays out the "Filters" label at its natural width on the left and gives all
+/// remaining width to the right-aligned summary. Splitting a Row between a
+/// Flexible label and an Expanded summary left unused space at the end.
+class _BarLabels extends MultiChildRenderObjectWidget {
+  _BarLabels({required Widget label, required Widget summary})
+      : super(children: <Widget>[label, summary]);
+
+  @override
+  _RenderBarLabels createRenderObject(BuildContext context) =>
+      _RenderBarLabels();
+}
+
+class _BarLabelsParentData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderBarLabels extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _BarLabelsParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _BarLabelsParentData> {
+  static const double _gap = 12;
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _BarLabelsParentData) {
+      child.parentData = _BarLabelsParentData();
+    }
+  }
+
+  @override
+  void performLayout() {
+    final label = firstChild!;
+    final summary = lastChild!;
+    final width = constraints.maxWidth;
+    final gap = math.min(_gap, width);
+    final available = math.max(0.0, width - gap);
+
+    final naturalLabel = label.getMaxIntrinsicWidth(double.infinity);
+    final naturalSummary = summary.getMaxIntrinsicWidth(double.infinity);
+    // Keep room for part of the summary when space is tight.
+    final reserved = math.min(naturalSummary, available * .4);
+    final labelLimit = math.min(
+      available,
+      math.min(naturalLabel, available - reserved),
+    );
+    label.layout(
+      BoxConstraints(maxWidth: math.max(0.0, labelLimit)),
+      parentUsesSize: true,
+    );
+    final remaining = math.max(0.0, width - label.size.width - gap);
+    summary.layout(
+      BoxConstraints.tightFor(width: remaining),
+      parentUsesSize: true,
+    );
+    size = constraints.constrain(
+      Size(width, math.max(label.size.height, summary.size.height)),
+    );
+    (label.parentData! as _BarLabelsParentData).offset = Offset(
+      0,
+      (size.height - label.size.height) / 2,
+    );
+    (summary.parentData! as _BarLabelsParentData).offset = Offset(
+      label.size.width + gap,
+      (size.height - summary.size.height) / 2,
+    );
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    defaultPaint(context, offset);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    return defaultHitTestChildren(result, position: position);
   }
 }
 

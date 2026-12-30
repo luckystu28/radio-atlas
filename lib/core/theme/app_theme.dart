@@ -77,6 +77,16 @@ class AppTheme {
         colors: [cardHigh, surface, background],
       );
 
+  /// Shared horizontal inset for page content on Explore and Map.
+  static const double pageInset = 16.0;
+
+  /// Shared vertical gap between the Explore/Map headers, controls and content.
+  static const double sectionGap = 12.0;
+
+  /// Inner padding of the Filters bar.
+  static const double filterBarPaddingH = 12.0;
+  static const double filterBarPaddingV = 10.0;
+
   static const radiusSm = 10.0;
   static const radiusMd = 16.0;
   static const radiusLg = 22.0;

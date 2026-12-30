@@ -14,6 +14,10 @@ import 'package:radio_atlas/core/rf/receiver_profile.dart';
 import 'package:radio_atlas/core/theme/app_theme.dart';
 import 'package:radio_atlas/data/db/app_database.dart';
 import 'package:radio_atlas/data/models/query_filter.dart';
+import 'package:radio_atlas/features/explore/explore_page.dart';
+import 'package:radio_atlas/features/map/map_page.dart';
+import 'package:radio_atlas/widgets/filter_bar.dart';
+import 'package:radio_atlas/widgets/frequency_tile.dart';
 
 import 'helpers/test_assets.dart';
 import 'ui_polish_test.dart' show loadRealFonts;
@@ -226,6 +230,245 @@ void main() {
     }
   });
 
+  group('Filters bar spacing and alignment', () {
+    for (final width in [320.0, 360.0, 412.0]) {
+      testWidgets('Explore and Map spacing and edges at ${width.toInt()}px', (
+        tester,
+      ) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = Size(width, 892);
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final controller = await pumpApp(tester);
+
+        for (final tab in ['Explore', 'Map']) {
+          if (tab == 'Map') {
+            await tester.tap(find.text('Map').hitTestable());
+            await settle(tester);
+          }
+          Finder on(Finder f) => find.descendant(
+            of: find.byType(tab == 'Map' ? MapPage : ExplorePage),
+            matching: f,
+          );
+          Rect rect(Finder f) {
+            final box = f.evaluate().single.renderObject! as RenderBox;
+            return box.localToGlobal(Offset.zero) & box.size;
+          }
+
+          Rect key(String k) => rect(on(find.byKey(ValueKey(k))));
+
+          void sameEdges(Rect a, Rect b, String reason) {
+            expect(a.left, closeTo(b.left, 0.01), reason: '$reason left');
+            expect(a.right, closeTo(b.right, 0.01), reason: '$reason right');
+          }
+
+          for (final scale in [1.0, 1.3]) {
+            tester.platformDispatcher.textScaleFactorTestValue = scale;
+            for (final active in [false, true]) {
+              resetAllFilters(controller, includeMapControls: true);
+              if (active) {
+                activateSeveralFilters(controller);
+                if (tab == 'Map') {
+                  controller.setReceiver(ReceiverProfile.mobile);
+                  controller.setTerrain(TerrainPreset.rural);
+                }
+              }
+              await settle(tester, 4);
+              final why =
+                  '$tab ${width.toInt()}px, scale $scale, active $active';
+              expect(tester.takeException(), isNull, reason: why);
+
+              final bar = key('atlas-filter-bar');
+              expect(bar.left, closeTo(AppTheme.pageInset, 0.01), reason: why);
+              expect(
+                bar.right,
+                closeTo(width - AppTheme.pageInset, 0.01),
+                reason: why,
+              );
+
+              Rect bottomContent = bar;
+              if (active) {
+                expect(
+                  on(find.byKey(const ValueKey('filter-count-badge'))),
+                  findsOneWidget,
+                );
+                expect(
+                  on(find.byKey(const ValueKey('filter-reset'))),
+                  findsOneWidget,
+                );
+                final chips = key('active-filter-chips');
+                sameEdges(bar, chips, '$why chips');
+                expect(
+                  key('chip-state').left,
+                  closeTo(bar.left, 0.01),
+                  reason: why,
+                );
+                expect(
+                  chips.top - bar.bottom,
+                  closeTo(AppTheme.sectionGap, 0.01),
+                  reason: '$why bar to chips',
+                );
+                bottomContent = chips;
+              } else {
+                expect(
+                  on(find.byKey(const ValueKey('active-filter-chips'))),
+                  findsNothing,
+                );
+              }
+
+              if (tab == 'Explore') {
+                final header = key('explore-header');
+                final search = key('explore-search');
+                final count = key('explore-count');
+                sameEdges(search, bar, '$why search and bar');
+                sameEdges(search, count, '$why search and count');
+                final tiles = on(find.byType(FrequencyTile));
+                expect(tiles, findsWidgets, reason: '$why no channel cards');
+                final card = rect(
+                  find
+                      .descendant(
+                        of: tiles.first,
+                        matching: find.byType(Material),
+                      )
+                      .first,
+                );
+                sameEdges(search, card, '$why search and first card');
+                final headerToSearch = search.top - header.bottom;
+                final searchToBar = bar.top - search.bottom;
+                final barToBelow = active
+                    ? key('active-filter-chips').top - bar.bottom
+                    : count.top - bar.bottom;
+                expect(headerToSearch, closeTo(12, 0.01), reason: why);
+                expect(
+                  searchToBar,
+                  closeTo(headerToSearch, 0.01),
+                  reason: '$why search to bar',
+                );
+                expect(
+                  barToBelow,
+                  closeTo(headerToSearch, 0.01),
+                  reason: '$why bar to content below',
+                );
+                expect(
+                  count.top - bottomContent.bottom,
+                  closeTo(headerToSearch, 0.01),
+                  reason: '$why content to count',
+                );
+              } else {
+                final header = rect(on(find.byType(AppBar)));
+                final mapFinder = on(
+                  find.byKey(const ValueKey('map-viewport')),
+                );
+                final map = rect(mapFinder);
+                final above = bar.top - header.bottom;
+                final below = map.top - bottomContent.bottom;
+                expect(above, closeTo(12, 0.01), reason: why);
+                expect(below, closeTo(above, 0.01), reason: why);
+                if (!active) {
+                  expect(
+                    map.top - bar.bottom,
+                    closeTo(above, 0.01),
+                    reason: why,
+                  );
+                }
+                expect(
+                  tester.widget<ClipRect>(mapFinder).clipBehavior,
+                  isNot(Clip.none),
+                );
+              }
+
+              // Inner content is vertically centered.
+              final button = on(find.byKey(const ValueKey('filters-button')));
+              final content = rect(
+                find.descendant(of: button, matching: find.byType(Row)).first,
+              );
+              expect(
+                content.top - bar.top,
+                closeTo(bar.bottom - content.bottom, 0.01),
+                reason: '$why inner vertical padding',
+              );
+              expect(
+                content.top - bar.top,
+                greaterThanOrEqualTo(AppTheme.filterBarPaddingV - 0.01),
+                reason: why,
+              );
+              expect(
+                content.left - bar.left,
+                closeTo(AppTheme.filterBarPaddingH, 0.01),
+                reason: why,
+              );
+
+              final label = rect(
+                find.descendant(of: button, matching: find.text('Filters')),
+              );
+              final summaryFinder = on(
+                find.byKey(const ValueKey('filters-summary')),
+              );
+              final summary = rect(summaryFinder);
+              final chevron = rect(
+                find.descendant(
+                  of: button,
+                  matching: find.byIcon(Icons.expand_more_rounded),
+                ),
+              );
+              expect(label.center.dy, closeTo(bar.center.dy, 0.5), reason: why);
+              expect(
+                summary.center.dy,
+                closeTo(bar.center.dy, 0.5),
+                reason: why,
+              );
+              expect(summary.left, greaterThanOrEqualTo(label.right));
+              expect(tester.widget<Text>(summaryFinder).maxLines, 1);
+              expect(
+                tester.widget<Text>(summaryFinder).overflow,
+                TextOverflow.ellipsis,
+              );
+
+              if (active) {
+                final badge = key('filter-count-badge');
+                final resetText = rect(
+                  find.descendant(
+                    of: on(find.byKey(const ValueKey('filter-reset'))),
+                    matching: find.text('Reset'),
+                  ),
+                );
+                expect(
+                  badge.left - chevron.right,
+                  closeTo(8, 0.01),
+                  reason: why,
+                );
+                expect(
+                  badge.center.dy,
+                  closeTo(bar.center.dy, 0.5),
+                  reason: why,
+                );
+                expect(
+                  resetText.center.dy,
+                  closeTo(bar.center.dy, 0.5),
+                  reason: why,
+                );
+                expect(
+                  bar.right - resetText.right,
+                  closeTo(AppTheme.filterBarPaddingH, 0.5),
+                  reason: '$why Reset right padding',
+                );
+              } else {
+                expect(
+                  bar.right - chevron.right,
+                  closeTo(AppTheme.filterBarPaddingH, 0.01),
+                  reason: '$why summary at right edge',
+                );
+              }
+            }
+          }
+          resetAllFilters(controller, includeMapControls: true);
+          tester.platformDispatcher.clearTextScaleFactorTestValue();
+          await settle(tester, 3);
+        }
+      });
+    }
+  });
+
   group('Filters sheet', () {
     testWidgets('open, change filters live, Reset all, Done', (tester) async {
       tester.view.devicePixelRatio = 1;
@@ -430,6 +673,14 @@ void main() {
       tester.view.devicePixelRatio = 2.5;
       addTearDown(tester.view.reset);
       final controller = await pumpApp(tester);
+      await tester.runAsync(
+        () => precacheImage(
+          const AssetImage('assets/logo/radio_atlas_logo.png'),
+          tester.element(find.byType(RadioAtlasApp)),
+        ),
+      );
+      await settle(tester, 3);
+      await saveShot(tester, 'explore');
       activateSeveralFilters(controller);
       await settle(tester);
       await saveShot(tester, 'explore-active-filters');
@@ -447,6 +698,23 @@ void main() {
       await saveShot(tester, 'filters-sheet-map');
       expect(tester.takeException(), isNull);
     });
+    for (final width in [320.0, 412.0]) {
+      testWidgets('capture Explore at ${width.toInt()}px', (tester) async {
+        tester.view.physicalSize = Size(width, width == 320 ? 720 : 892) * 2.5;
+        tester.view.devicePixelRatio = 2.5;
+        addTearDown(tester.view.reset);
+        await pumpApp(tester);
+        await tester.runAsync(
+          () => precacheImage(
+            const AssetImage('assets/logo/radio_atlas_logo.png'),
+            tester.element(find.byType(RadioAtlasApp)),
+          ),
+        );
+        await settle(tester, 3);
+        await saveShot(tester, 'explore-${width.toInt()}');
+        expect(tester.takeException(), isNull);
+      });
+    }
   });
 
   group('WCAG AA contrast for Filters bar and sheet', () {

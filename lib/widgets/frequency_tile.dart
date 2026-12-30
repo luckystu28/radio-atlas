@@ -33,7 +33,10 @@ class FrequencyTile extends StatelessWidget {
     final tone = isRepeater ? RepeaterTones.of(record).cardLabel : null;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppTheme.pageInset,
+        vertical: 5,
+      ),
       child: Material(
         color: AppTheme.card,
         borderRadius: radius,

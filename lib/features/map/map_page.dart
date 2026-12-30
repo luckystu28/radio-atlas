@@ -303,9 +303,7 @@ class _MapPageState extends State<MapPage> {
       ),
       body: Column(
         children: [
-          const SizedBox(height: 4),
           const AtlasFilterBar(
-            dense: true,
             showNationwide: false,
             showMapControls: true,
           ),
@@ -319,173 +317,177 @@ class _MapPageState extends State<MapPage> {
                     width: double.infinity,
                     color: const Color(0xFF3D2A00),
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
+                      horizontal: AppTheme.pageInset,
                       vertical: 6,
                     ),
                     child: Text(problem),
                   ),
           ),
           Expanded(
-            child: Stack(
-              children: [
-                FlutterMap(
-                  mapController: _map,
-                  options: MapOptions(
-                    initialCenter: LatLng(center.latitude, center.longitude),
-                    initialZoom: controller.mapZoom,
-                    minZoom: 3,
-                    maxZoom: 18,
-                    interactionOptions: const InteractionOptions(
-                      flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
-                    ),
-                    onMapReady: () =>
-                        WidgetsBinding.instance.addPostFrameCallback((_) {
-                          if (mounted) _onReady();
-                        }),
-                    onTap: (tap, latlng) => controller.setDroppedPin(
-                      GeoPoint(latlng.latitude, latlng.longitude),
-                    ),
-                    onPositionChanged: (camera, gesture) {
-                      _debounce?.cancel();
-                      _debounce = Timer(
-                        const Duration(milliseconds: 180),
-                        _reload,
-                      );
-                    },
-                  ),
+            child: ClipRect(
+              key: const ValueKey('map-viewport'),
+              clipBehavior: Clip.hardEdge,
+                child: Stack(
                   children: [
-                    tiles(),
-                    if (style.labelsUrl != null) tiles(labels: true),
-                    if (selected != null &&
-                        selected.hasLocation &&
-                        range != null)
-                      CircleLayer(
-                        circles: [
-                          for (final (km, color) in [
-                            (range.fringeKm, Colors.orange),
-                            (range.reliableKm, Colors.lightGreen),
-                            (range.strongKm, AppTheme.accent),
-                          ])
-                            CircleMarker(
-                              point: LatLng(
-                                selected.latitude!,
-                                selected.longitude!,
-                              ),
-                              radius: km * 1000,
-                              useRadiusInMeter: true,
-                              color: color.withValues(alpha: 0.14),
-                              borderColor: color,
-                              borderStrokeWidth: 1.5,
-                            ),
-                        ],
+                    FlutterMap(
+                      mapController: _map,
+                      options: MapOptions(
+                        initialCenter: LatLng(center.latitude, center.longitude),
+                        initialZoom: controller.mapZoom,
+                        minZoom: 3,
+                        maxZoom: 18,
+                        interactionOptions: const InteractionOptions(
+                          flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+                        ),
+                        onMapReady: () =>
+                            WidgetsBinding.instance.addPostFrameCallback((_) {
+                              if (mounted) _onReady();
+                            }),
+                        onTap: (tap, latlng) => controller.setDroppedPin(
+                          GeoPoint(latlng.latitude, latlng.longitude),
+                        ),
+                        onPositionChanged: (camera, gesture) {
+                          _debounce?.cancel();
+                          _debounce = Timer(
+                            const Duration(milliseconds: 180),
+                            _reload,
+                          );
+                        },
                       ),
-                    if (controller.hasObserver)
-                      MarkerLayer(
-                        markers: [
-                          Marker(
-                            point: LatLng(
-                              controller.observer.latitude,
-                              controller.observer.longitude,
-                            ),
-                            width: 32,
-                            height: 32,
-                            child: Icon(
-                              Icons.person_pin_circle,
-                              color: AppTheme.amber,
-                              size: 32,
-                            ),
-                          ),
-                        ],
-                      ),
-                    if (_bubbles.isNotEmpty)
-                      MarkerLayer(
-                        markers: [
-                          for (final b in _bubbles)
-                            Marker(
-                              point: LatLng(b.latitude, b.longitude),
-                              width: 52,
-                              height: 34,
-                              child: GestureDetector(
-                                onTap: () {
-                                  final next = _map.camera.zoom + 1.6;
-                                  final zoom = _map.camera.zoom < _stateZoom
-                                      ? 6.6
-                                      : next;
-                                  _map.move(
-                                    LatLng(b.latitude, b.longitude),
-                                    zoom,
-                                  );
-                                },
-                                child: _CountBubble(
-                                  text: formatShort(b.count),
-                                  label:
-                                      '${b.name}: ${formatCount(b.count)} channels',
+                      children: [
+                        tiles(),
+                        if (style.labelsUrl != null) tiles(labels: true),
+                        if (selected != null &&
+                            selected.hasLocation &&
+                            range != null)
+                          CircleLayer(
+                            circles: [
+                              for (final (km, color) in [
+                                (range.fringeKm, Colors.orange),
+                                (range.reliableKm, Colors.lightGreen),
+                                (range.strongKm, AppTheme.accent),
+                              ])
+                                CircleMarker(
+                                  point: LatLng(
+                                    selected.latitude!,
+                                    selected.longitude!,
+                                  ),
+                                  radius: km * 1000,
+                                  useRadiusInMeter: true,
+                                  color: color.withValues(alpha: 0.14),
+                                  borderColor: color,
+                                  borderStrokeWidth: 1.5,
                                 ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    if (_sites.isNotEmpty)
-                      MarkerClusterLayerWidget(
-                        options: MarkerClusterLayerOptions(
-                          maxClusterRadius: 48,
-                          size: const Size(44, 34),
-                          disableClusteringAtZoom: 15,
-                          markers: [
-                            for (final site in _sites)
+                            ],
+                          ),
+                        if (controller.hasObserver)
+                          MarkerLayer(
+                            markers: [
                               Marker(
                                 point: LatLng(
-                                  site.sample.latitude!,
-                                  site.sample.longitude!,
+                                  controller.observer.latitude,
+                                  controller.observer.longitude,
                                 ),
-                                width: 36,
-                                height: 36,
-                                child: GestureDetector(
-                                  onTap: () => _openSite(site),
-                                  child: Container(
-                                    decoration: BoxDecoration(
-                                      color: AppTheme.background,
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: Icon(
-                                      Icons.cell_tower,
-                                      size: 22,
-                                      color: site.mixed
-                                          ? Colors.white
-                                          : serviceColor(
-                                              site.sample.serviceType,
-                                            ),
+                                width: 32,
+                                height: 32,
+                                child: Icon(
+                                  Icons.person_pin_circle,
+                                  color: AppTheme.amber,
+                                  size: 32,
+                                ),
+                              ),
+                            ],
+                          ),
+                        if (_bubbles.isNotEmpty)
+                          MarkerLayer(
+                            markers: [
+                              for (final b in _bubbles)
+                                Marker(
+                                  point: LatLng(b.latitude, b.longitude),
+                                  width: 52,
+                                  height: 34,
+                                  child: GestureDetector(
+                                    onTap: () {
+                                      final next = _map.camera.zoom + 1.6;
+                                      final zoom = _map.camera.zoom < _stateZoom
+                                          ? 6.6
+                                          : next;
+                                      _map.move(
+                                        LatLng(b.latitude, b.longitude),
+                                        zoom,
+                                      );
+                                    },
+                                    child: _CountBubble(
+                                      text: formatShort(b.count),
+                                      label:
+                                          '${b.name}: ${formatCount(b.count)} channels',
                                     ),
                                   ),
                                 ),
+                            ],
+                          ),
+                        if (_sites.isNotEmpty)
+                          MarkerClusterLayerWidget(
+                            options: MarkerClusterLayerOptions(
+                              maxClusterRadius: 48,
+                              size: const Size(44, 34),
+                              disableClusteringAtZoom: 15,
+                              markers: [
+                                for (final site in _sites)
+                                  Marker(
+                                    point: LatLng(
+                                      site.sample.latitude!,
+                                      site.sample.longitude!,
+                                    ),
+                                    width: 36,
+                                    height: 36,
+                                    child: GestureDetector(
+                                      onTap: () => _openSite(site),
+                                      child: Container(
+                                        decoration: BoxDecoration(
+                                          color: AppTheme.background,
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: Icon(
+                                          Icons.cell_tower,
+                                          size: 22,
+                                          color: site.mixed
+                                              ? Colors.white
+                                              : serviceColor(
+                                                  site.sample.serviceType,
+                                                ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                              builder: (context, markers) => _CountBubble(
+                                text: '${markers.length}',
+                                label: '${markers.length} sites',
                               ),
-                          ],
-                          builder: (context, markers) => _CountBubble(
-                            text: '${markers.length}',
-                            label: '${markers.length} sites',
+                            ),
+                          ),
+                      ],
+                    ),
+                    Positioned(
+                      left: 0,
+                      bottom: 0,
+                      right: 0,
+                      child: IgnorePointer(
+                        child: Text(
+                          ' Map: ${style.attribution}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 10,
+                            color: Colors.white,
+                            backgroundColor: Color(0xAA0B1220),
                           ),
                         ),
                       ),
+                    ),
                   ],
                 ),
-                Positioned(
-                  left: 0,
-                  bottom: 0,
-                  right: 0,
-                  child: IgnorePointer(
-                    child: Text(
-                      ' Map: ${style.attribution}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 10,
-                        color: Colors.white,
-                        backgroundColor: Color(0xAA0B1220),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
             ),
           ),
           if (selected != null)

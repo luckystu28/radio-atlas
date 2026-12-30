@@ -62,10 +62,22 @@ class _ExplorePageState extends State<ExplorePage> {
             },
             onChanged: () => setState(() {}),
           ),
-          const AtlasFilterBar(dense: true, showNationwide: true),
+          const AtlasFilterBar(
+            showNationwide: true,
+            // The space between the search box and the bar is split equally
+            // on either side of the header gradient's bottom edge.
+            topSpacing: AppTheme.sectionGap / 2,
+            bottomSpacing: 0,
+          ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+            padding: const EdgeInsets.fromLTRB(
+              AppTheme.pageInset,
+              AppTheme.sectionGap,
+              AppTheme.pageInset,
+              6,
+            ),
             child: Row(
+              key: ValueKey('explore-count'),
               children: [
                 Text(
                   formatCount(controller.total),
@@ -157,11 +169,17 @@ class _ExploreHero extends StatelessWidget {
         child: SafeArea(
           bottom: false,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+            padding: const EdgeInsets.fromLTRB(
+              AppTheme.pageInset,
+              10,
+              AppTheme.pageInset,
+              AppTheme.sectionGap / 2,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(
+                  key: const ValueKey('explore-header'),
                   children: [
                     const AppLogo(size: 40, glow: true),
                     const SizedBox(width: 12),
@@ -195,8 +213,9 @@ class _ExploreHero extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: AppTheme.sectionGap),
                 TextField(
+                  key: const ValueKey('explore-search'),
                   controller: search,
                   textInputAction: TextInputAction.search,
                   decoration: InputDecoration(
@@ -237,7 +256,10 @@ class _LoadingList extends StatelessWidget {
       itemCount: 6,
       itemBuilder: (_, i) => Container(
         height: 104,
-        margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+        margin: const EdgeInsets.symmetric(
+          horizontal: AppTheme.pageInset,
+          vertical: 5,
+        ),
         decoration: BoxDecoration(
           color: AppTheme.card.withValues(alpha: 0.7 - i * 0.08),
           borderRadius: BorderRadius.circular(AppTheme.radiusMd),
