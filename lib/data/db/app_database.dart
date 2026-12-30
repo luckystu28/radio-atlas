@@ -535,15 +535,11 @@ class AppDatabase {
           "f.mode IN ('FM', 'NFM', 'WFM')",
         );
       case HardwareProfile.gmrsFrs:
-        where.add(
-          "((f.service_type = 'GMRS/FRS') OR "
-          "(f.frequency_hz >= 462e6 AND f.frequency_hz <= 468e6))",
-        );
+        // Nationwide GMRS/FRS allocation rows only — do not OR broad UHF ranges.
+        where.add("f.service_type = 'GMRS/FRS'");
       case HardwareProfile.marineVhf:
-        where.add(
-          "((f.service_type = 'Marine') OR "
-          "(f.frequency_hz >= 156e6 AND f.frequency_hz <= 162.1e6))",
-        );
+        // Marine service channels only.
+        where.add("f.service_type = 'Marine'");
       case HardwareProfile.airbandAm:
         where.add(
           "((f.service_type = 'Aviation') OR "

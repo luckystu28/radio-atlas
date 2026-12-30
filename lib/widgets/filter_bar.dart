@@ -187,18 +187,21 @@ class _ServiceDropdown extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _FilterMenuButton<String?>(
+    return _FilterMenuButton<String>(
       keyName: 'filter-service',
       label: filter.serviceType ?? 'Service',
       active: filter.serviceType != null,
       icon: Icons.category_outlined,
       items: [
-        const PopupMenuItem(value: null, child: Text('All services')),
+        const PopupMenuItem(value: '', child: Text('All services')),
         for (final s in AtlasFilterBar.services)
           PopupMenuItem(value: s, child: Text(s)),
       ],
       onSelected: (value) => controller.updateFilter(
-        filter.copyWith(serviceType: value, clearService: value == null),
+        filter.copyWith(
+          serviceType: value.isEmpty ? null : value,
+          clearService: value.isEmpty,
+        ),
       ),
     );
   }
@@ -236,23 +239,33 @@ class _HardwareDropdown extends StatelessWidget {
   final FrequencyQuery filter;
   final AppController controller;
 
+  static const clearValue = '__clear_hardware__';
+
   @override
   Widget build(BuildContext context) {
-    return _FilterMenuButton<HardwareProfile?>(
-      keyName: 'filter-hardware',
-      label: filter.hardwareProfile?.label ?? 'Hardware',
-      active: filter.hardwareProfile != null,
-      icon: Icons.radio_rounded,
-      items: [
-        const PopupMenuItem(value: null, child: Text('Any hardware')),
-        for (final p in HardwareProfile.values)
-          PopupMenuItem(value: p, child: Text(p.label)),
-      ],
-      onSelected: (value) => controller.updateFilter(
-        filter.copyWith(
-          hardwareProfile: value,
-          clearHardwareProfile: value == null,
+    return PopupMenuButton<Object>(
+      key: const ValueKey('filter-hardware'),
+      tooltip: filter.hardwareProfile?.label ?? 'Hardware',
+      onSelected: (value) {
+        if (value == clearValue) {
+          controller.updateFilter(filter.copyWith(clearHardwareProfile: true));
+        } else if (value is HardwareProfile) {
+          controller.updateFilter(filter.copyWith(hardwareProfile: value));
+        }
+      },
+      itemBuilder: (_) => [
+        const PopupMenuItem<Object>(
+          value: clearValue,
+          child: Text('Any hardware'),
         ),
+        for (final profile in HardwareProfile.values)
+          PopupMenuItem<Object>(value: profile, child: Text(profile.label)),
+      ],
+      child: _FilterChipShell(
+        label: filter.hardwareProfile?.label ?? 'Hardware',
+        active: filter.hardwareProfile != null,
+        icon: Icons.radio_rounded,
+        trailing: Icons.arrow_drop_down_rounded,
       ),
     );
   }
@@ -263,23 +276,33 @@ class _SignalModeDropdown extends StatelessWidget {
   final FrequencyQuery filter;
   final AppController controller;
 
+  static const clearValue = '__clear_signal__';
+
   @override
   Widget build(BuildContext context) {
-    return _FilterMenuButton<SignalModeFilter?>(
-      keyName: 'filter-signal-mode',
-      label: filter.signalMode?.label ?? 'Signal mode',
-      active: filter.signalMode != null,
-      icon: Icons.graphic_eq_rounded,
-      items: [
-        const PopupMenuItem(value: null, child: Text('Any mode')),
-        for (final m in SignalModeFilter.values)
-          PopupMenuItem(value: m, child: Text(m.label)),
-      ],
-      onSelected: (value) => controller.updateFilter(
-        filter.copyWith(
-          signalMode: value,
-          clearSignalMode: value == null,
+    return PopupMenuButton<Object>(
+      key: const ValueKey('filter-signal-mode'),
+      tooltip: filter.signalMode?.label ?? 'Signal mode',
+      onSelected: (value) {
+        if (value == clearValue) {
+          controller.updateFilter(filter.copyWith(clearSignalMode: true));
+        } else if (value is SignalModeFilter) {
+          controller.updateFilter(filter.copyWith(signalMode: value));
+        }
+      },
+      itemBuilder: (_) => [
+        const PopupMenuItem<Object>(
+          value: clearValue,
+          child: Text('Any mode'),
         ),
+        for (final mode in SignalModeFilter.values)
+          PopupMenuItem<Object>(value: mode, child: Text(mode.label)),
+      ],
+      child: _FilterChipShell(
+        label: filter.signalMode?.label ?? 'Signal mode',
+        active: filter.signalMode != null,
+        icon: Icons.graphic_eq_rounded,
+        trailing: Icons.arrow_drop_down_rounded,
       ),
     );
   }

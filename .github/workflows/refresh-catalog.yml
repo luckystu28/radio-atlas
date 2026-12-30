@@ -3,7 +3,6 @@ name: Refresh catalog
 on:
   workflow_dispatch:
   schedule:
-    # Weekly Sunday 06:00 UTC
     - cron: "0 6 * * 0"
 
 permissions:
@@ -17,7 +16,7 @@ jobs:
   refresh:
     name: Rebuild & publish catalog snapshot
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - name: Check out code
         uses: actions/checkout@v7
@@ -27,67 +26,108 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install system tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y unzip curl zip
+
       - name: Install catalog build dependencies
         run: |
           python -m pip install --upgrade pip
-          if [ -f tools/catalog/requirements.txt ]; then
-            pip install -r tools/catalog/requirements.txt
-          fi
+          pip install -r tools/catalog/requirements.txt
+
+      - name: Fetch public source data
+        env:
+          DATA: ${{ runner.temp }}/radio-atlas-data
+        run: |
+          set -euo pipefail
+          mkdir -p "$DATA/fcc" "$DATA/uls"
+          date -u +%Y.%m.%d > "$DATA/VERSION"
+          curl -fsSL -o "$DATA/2021_Gaz_counties_national.zip" \
+            "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2021_Gazetteer/2021_Gaz_counties_national.zip"
+          curl -fsSL -o "$DATA/cb_2021_us_county_500k.zip" \
+            "https://www2.census.gov/geo/tiger/GENZ2021/shp/cb_2021_us_county_500k.zip"
+          curl -fsSL -o "$DATA/l_LMpriv.zip" \
+            "https://data.fcc.gov/download/pub/uls/complete/l_LMpriv.zip"
+          curl -fsSL -o "$DATA/l_coast.zip" \
+            "https://data.fcc.gov/download/pub/uls/complete/l_coast.zip"
+          unzip -q -o "$DATA/l_LMpriv.zip" -d "$DATA/uls/lm"
+          unzip -q -o "$DATA/l_coast.zip" -d "$DATA/uls/coast"
+          curl -fsSL -o "$DATA/airports.csv" "https://davidmegginson.github.io/ourairports-data/airports.csv"
+          curl -fsSL -o "$DATA/airport-frequencies.csv" "https://davidmegginson.github.io/ourairports-data/airport-frequencies.csv"
+          curl -fsSL -o "$DATA/navaids.csv" "https://davidmegginson.github.io/ourairports-data/navaids.csv"
+          curl -fsSL -o "$DATA/hearham.json" "https://hearham.com/api/repeaters/v1"
+          curl -fsSL -o "$DATA/ccl.js" "https://www.weather.gov/source/nwr/JS/CCL.js" || true
+          for st in AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY; do
+            curl -fsSL -o "$DATA/fcc/$st-fm.txt" "https://transition.fcc.gov/fcc-bin/fmq?state=$st&list=4&size=9" || true
+            curl -fsSL -o "$DATA/fcc/$st-am.txt" "https://transition.fcc.gov/fcc-bin/amq?state=$st&list=4&size=9" || true
+          done
+          if [ -f tools/catalog/fixtures/nif.txt ]; then cp tools/catalog/fixtures/nif.txt "$DATA/nif.txt"; fi
+          if [ -f tools/catalog/fixtures/marine.html ]; then cp tools/catalog/fixtures/marine.html "$DATA/marine.html"; fi
+          ls -lah "$DATA" | head
+
+      - name: Extract ULS pickles
+        env:
+          DATA: ${{ runner.temp }}/radio-atlas-data
+        run: |
+          set -euo pipefail
+          python tools/catalog/uls_extract.py "$DATA/uls/lm" "$DATA/lm.pkl"
+          python tools/catalog/uls_extract.py "$DATA/uls/coast" "$DATA/coast.pkl"
 
       - name: Rebuild catalog
+        env:
+          DATA: ${{ runner.temp }}/radio-atlas-data
+          OUT: ${{ runner.temp }}/catalog-out
         run: |
-          python tools/catalog/build_catalog.py
-          test -f assets/catalog/catalog.json
+          set -euo pipefail
+          mkdir -p "$OUT"
+          python tools/catalog/build_catalog.py --data "$DATA" --out "$OUT"
+          test -f "$OUT/catalog.json"
 
       - name: Build pack + manifest
         id: pack
+        env:
+          OUT: ${{ runner.temp }}/catalog-out
         run: |
           set -euo pipefail
-          VERSION=$(python -c "import json; print(json.load(open('assets/catalog/catalog.json'))['version'])")
+          VERSION=$(python -c "import json,os; print(json.load(open(os.environ['OUT']+'/catalog.json'))['version'])")
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           mkdir -p /tmp/catalog-pack
-          cp assets/catalog/catalog.json /tmp/catalog-pack/
-          cp assets/catalog/*.bin /tmp/catalog-pack/
-          (
-            cd /tmp/catalog-pack
-            zip -qr "/tmp/radio-atlas-catalog-$VERSION.zip" .
-          )
-          SHA=$(sha256sum "/tmp/radio-atlas-catalog-$VERSION.zip" | awk '{print $1}')
-          PACK_URL="https://github.com/${{ github.repository }}/releases/download/catalog-$VERSION/radio-atlas-catalog-$VERSION.zip"
-          python - <<PY
-          import json, pathlib
-          version = "$VERSION"
-          sha = "$SHA"
-          pack_url = "$PACK_URL"
+          cp "$OUT/catalog.json" /tmp/catalog-pack/
+          cp "$OUT"/*.bin /tmp/catalog-pack/
+          ( cd /tmp/catalog-pack && zip -qr /tmp/catalog-pack.zip . )
+          SHA=$(sha256sum /tmp/catalog-pack.zip | awk '{print $1}')
+          PACK_URL="https://github.com/${{ github.repository }}/releases/download/catalog-latest/catalog-pack.zip"
+          export VERSION SHA PACK_URL
+          python - <<'PY'
+          import json, pathlib, datetime, os
           manifest = {
-              "catalog_version": version,
-              "version": version,
-              "sha256": sha,
-              "pack_url": pack_url,
-              "published_at": __import__("datetime").datetime.utcnow().isoformat() + "Z",
+              "catalog_version": os.environ["VERSION"],
+              "version": os.environ["VERSION"],
+              "sha256": os.environ["SHA"],
+              "pack_url": os.environ["PACK_URL"],
+              "published_at": datetime.datetime.utcnow().isoformat() + "Z",
           }
           pathlib.Path("/tmp/manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
           print(json.dumps(manifest, indent=2))
           PY
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
 
-      - name: Publish GitHub Release (catalog snapshot)
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: catalog-${{ steps.pack.outputs.version }}
-          name: Catalog ${{ steps.pack.outputs.version }}
-          body: |
-            Offline catalog snapshot `${{ steps.pack.outputs.version }}`.
-
-            Manifest:
-            ```json
-            $(cat /tmp/manifest.json)
-            ```
-
-            This release is published by `.github/workflows/refresh-catalog.yml`
-            (manual + weekly). It does **not** push to `main`.
-          files: |
-            /tmp/radio-atlas-catalog-${{ steps.pack.outputs.version }}.zip
-            /tmp/manifest.json
-          fail_on_unmatched_files: true
-          make_latest: false
+      - name: Publish rolling catalog-latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION="${{ steps.pack.outputs.version }}"
+          if ! gh release view catalog-latest >/dev/null 2>&1; then
+            gh release create catalog-latest \
+              --title "Catalog latest ($VERSION)" \
+              --notes "Rolling offline catalog snapshot. Updated by refresh-catalog.yml (manual + weekly). Does not push to main." \
+              --latest=false
+          else
+            gh release edit catalog-latest --title "Catalog latest ($VERSION)" || true
+          fi
+          gh release upload catalog-latest \
+            /tmp/manifest.json \
+            /tmp/catalog-pack.zip \
+            --clobber

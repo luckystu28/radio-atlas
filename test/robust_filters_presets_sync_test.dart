@@ -191,23 +191,22 @@ void main() {
       expect(uhf, greaterThan(0));
     });
 
-    test('Hardware profiles', () {
-      for (final profile in HardwareProfile.values) {
-        final n = db.count(FrequencyQuery(hardwareProfile: profile));
-        // Airband / GMRS may be sparse in PA+DE sample but should not error
-        expect(n, greaterThanOrEqualTo(0), reason: profile.label);
-      }
-      expect(
-        db.count(const FrequencyQuery(hardwareProfile: HardwareProfile.analogFmHandheld)),
-        greaterThan(0),
-      );
-      expect(
-        db.count(const FrequencyQuery(hardwareProfile: HardwareProfile.digitalP25Scanner)),
-        greaterThan(0),
-      );
+        test('Hardware profiles match realistic catalog scopes', () {
+      final gmrsHw = db.count(const FrequencyQuery(hardwareProfile: HardwareProfile.gmrsFrs));
+      final gmrsSvc = db.count(const FrequencyQuery(serviceType: 'GMRS/FRS'));
+      expect(gmrsHw, gmrsSvc);
+      expect(gmrsHw, inInclusiveRange(20, 40));
+      final marineHw = db.count(const FrequencyQuery(hardwareProfile: HardwareProfile.marineVhf));
+      final marineSvc = db.count(const FrequencyQuery(serviceType: 'Marine'));
+      expect(marineHw, marineSvc);
+      expect(marineHw, greaterThan(50));
+      expect(marineHw, lessThan(5000));
+      expect(db.count(const FrequencyQuery(hardwareProfile: HardwareProfile.analogFmHandheld)), greaterThan(100));
+      expect(db.count(const FrequencyQuery(hardwareProfile: HardwareProfile.digitalP25Scanner)), greaterThan(100));
+      expect(db.count(const FrequencyQuery(hardwareProfile: HardwareProfile.airbandAm)), greaterThan(10));
     });
 
-    test('Signal modes', () {
+test('Signal modes', () {
       expect(db.count(const FrequencyQuery(signalMode: SignalModeFilter.fm)), greaterThan(0));
       expect(db.count(const FrequencyQuery(signalMode: SignalModeFilter.p25)), greaterThan(0));
       expect(db.count(const FrequencyQuery(signalMode: SignalModeFilter.dmr)), greaterThan(0));
@@ -258,7 +257,7 @@ void main() {
         return http.Response(
           jsonEncode({
             'catalog_version': '2026.12.20',
-            'pack_url': 'https://example.com/pack.zip',
+            'pack_url': 'https://github.com/luckystu28/radio-atlas/releases/download/catalog-latest/catalog-pack.zip',
             'sha256': 'abc',
           }),
           200,
@@ -304,8 +303,8 @@ void main() {
           return http.Response(
             jsonEncode({
               'catalog_version': '2026.12.30',
-              'pack_url': 'https://example.com/pack.zip',
-              'sha256': 'deadbeef',
+              'pack_url': 'https://github.com/luckystu28/radio-atlas/releases/download/catalog-latest/catalog-pack.zip',
+              'sha256': 'deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef',
             }),
             200,
             headers: {'content-type': 'application/json'},

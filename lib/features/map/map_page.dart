@@ -10,6 +10,7 @@ import 'package:provider/provider.dart';
 import '../../app_controller.dart';
 import '../../core/formatters.dart';
 import '../../core/rf/repeater_info.dart';
+import '../../core/rf/receiver_profile.dart';
 import '../../core/geo/geo_math.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/db/app_database.dart';
@@ -273,6 +274,69 @@ class _MapPageState extends State<MapPage> {
           ),
           const SizedBox(height: 4),
           const AtlasFilterBar(dense: true, showNationwide: false),
+
+          Padding(
+            key: const ValueKey('map-receiver-terrain'),
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 168,
+                    child: DropdownButtonFormField<ReceiverKind>(
+                      key: const ValueKey('map-receiver'),
+                      isExpanded: true,
+                      initialValue: controller.receiver.kind,
+                      decoration: const InputDecoration(
+                        isDense: true,
+                        labelText: 'Receiver',
+                        border: OutlineInputBorder(),
+                        contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      ),
+                      items: [
+                        for (final profile in ReceiverProfile.all)
+                          DropdownMenuItem(
+                            value: profile.kind,
+                            child: Text(profile.label, overflow: TextOverflow.ellipsis),
+                          ),
+                      ],
+                      onChanged: (kind) {
+                        if (kind != null) {
+                          controller.setReceiver(ReceiverProfile.byKind(kind));
+                        }
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 140,
+                    child: DropdownButtonFormField<TerrainPreset>(
+                      key: const ValueKey('map-terrain'),
+                      isExpanded: true,
+                      initialValue: controller.terrain,
+                      decoration: const InputDecoration(
+                        isDense: true,
+                        labelText: 'Terrain',
+                        border: OutlineInputBorder(),
+                        contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      ),
+                      items: [
+                        for (final terrain in TerrainPreset.values)
+                          DropdownMenuItem(
+                            value: terrain,
+                            child: Text(terrain.label, overflow: TextOverflow.ellipsis),
+                          ),
+                      ],
+                      onChanged: (value) {
+                        if (value != null) controller.setTerrain(value);
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
           ValueListenableBuilder<String?>(
             valueListenable: cache.problem,
             builder: (_, problem, _) => problem == null || controller.strictOffline

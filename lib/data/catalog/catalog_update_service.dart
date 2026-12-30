@@ -15,20 +15,10 @@ import 'catalog_seeder.dart';
 
 /// Result of a background (or manual) catalog update check.
 enum CatalogUpdateOutcome {
-  /// Local catalog is already current (or remote is older / same).
   upToDate,
-
-  /// A newer snapshot was downloaded and applied successfully.
   updated,
-
-  /// Strict Offline Mode is enabled — no network call was made.
   blockedOffline,
-
-  /// Network unreachable, 404, invalid JSON, bad checksum, etc.
-  /// Failures are silent: callers should not surface a modal.
   failedSilently,
-
-  /// Check was skipped (already in progress / disabled).
   skipped,
 }
 
@@ -49,12 +39,6 @@ class CatalogUpdateResult {
 }
 
 /// Non-blocking, offline-first catalog freshness checker.
-///
-/// Checks a configurable static manifest.json URL when online, downloads a
-/// newer catalog pack into a staging directory, verifies its SHA-256, and
-/// applies it via [CatalogSeeder] (which preserves favorites & imported rows).
-/// All network activity is gated by [NetworkGate] — Strict Offline Mode never
-/// makes an outbound HTTP call.
 class CatalogUpdateService {
   CatalogUpdateService({
     required this.db,
@@ -64,11 +48,15 @@ class CatalogUpdateService {
     this.httpClient,
     this.timeout = const Duration(seconds: 8),
     this.onDbReopened,
+    this.trustedPackOrigins = const [defaultTrustedOrigin],
   });
 
-  /// Default GitHub Pages / Releases manifest for luckystu28/radio-atlas.
   static const defaultManifestUrl =
-      'https://luckystu28.github.io/radio-atlas/catalog/manifest.json';
+      'https://github.com/luckystu28/radio-atlas/releases/download/catalog-latest/manifest.json';
+
+  static const defaultTrustedOrigin = 'https://github.com/luckystu28/radio-atlas/';
+
+  static final RegExp sha256Pattern = RegExp(r'^[0-9a-fA-F]{64}$');
 
   final AppDatabase db;
   final NetworkGate networkGate;
@@ -76,21 +64,17 @@ class CatalogUpdateService {
   final String manifestUrl;
   final http.Client? httpClient;
   final Duration timeout;
-
-  /// Called after a file-backed DB is closed and re-seeded so the host can
-  /// reopen it (AppServices / AppController).
   final FutureOr<AppDatabase> Function(String path)? onDbReopened;
+  final List<String> trustedPackOrigins;
 
   bool _inFlight = false;
 
   Directory get _stagingDir =>
       Directory(p.join(rootDir.path, 'catalog_update_staging'));
 
-  /// Local installed catalog version (from SQLite meta), or null if unset.
   String? get localVersion => db.getMeta(CatalogSeeder.versionKey);
 
-  /// Returns true when [remote] is strictly newer than [local] using
-  /// dotted/date-style numeric comparison (`2026.12.29` > `2026.12.20`).
+  /// Returns true when [remote] is strictly newer than [local].
   static bool isNewer(String remote, String local) {
     final a = _parts(remote);
     final b = _parts(local);
@@ -109,7 +93,12 @@ class CatalogUpdateService {
       .map(int.parse)
       .toList();
 
-  /// Fire-and-forget check suitable for app launch. Never throws into the UI.
+  /// True when [stored] is missing or [bundled] is strictly newer than [stored].
+  static bool shouldReseedFromBundled(String? stored, String bundled) {
+    if (stored == null || stored.trim().isEmpty) return true;
+    return isNewer(bundled, stored);
+  }
+
   Future<CatalogUpdateResult> checkInBackground({
     void Function(CatalogUpdateResult result)? onDone,
   }) async {
@@ -127,7 +116,6 @@ class CatalogUpdateService {
     }
   }
 
-  /// Check the remote manifest and, when newer, download + apply the pack.
   Future<CatalogUpdateResult> checkAndApply() async {
     if (_inFlight) {
       return const CatalogUpdateResult(
@@ -178,13 +166,29 @@ class CatalogUpdateService {
 
       final packUrl = manifest['pack_url'] as String? ??
           manifest['url'] as String?;
-      final expectedSha = (manifest['sha256'] as String?)?.toLowerCase();
+      final expectedSha = manifest['sha256'] as String?;
       if (packUrl == null || packUrl.isEmpty) {
         return CatalogUpdateResult(
           outcome: CatalogUpdateOutcome.failedSilently,
           remoteVersion: remoteVersion,
           localVersion: local,
           message: 'Manifest missing pack_url',
+        );
+      }
+      if (expectedSha == null || !sha256Pattern.hasMatch(expectedSha)) {
+        return CatalogUpdateResult(
+          outcome: CatalogUpdateOutcome.failedSilently,
+          remoteVersion: remoteVersion,
+          localVersion: local,
+          message: 'Manifest missing or invalid sha256',
+        );
+      }
+      if (!_isTrustedPackUrl(packUrl)) {
+        return CatalogUpdateResult(
+          outcome: CatalogUpdateOutcome.failedSilently,
+          remoteVersion: remoteVersion,
+          localVersion: local,
+          message: 'Untrusted pack_url',
         );
       }
 
@@ -199,16 +203,14 @@ class CatalogUpdateService {
         );
       }
 
-      if (expectedSha != null && expectedSha.isNotEmpty) {
-        final actual = sha256.convert(packBytes).toString();
-        if (actual != expectedSha) {
-          return CatalogUpdateResult(
-            outcome: CatalogUpdateOutcome.failedSilently,
-            remoteVersion: remoteVersion,
-            localVersion: local,
-            message: 'SHA-256 mismatch',
-          );
-        }
+      final actual = sha256.convert(packBytes).toString();
+      if (actual != expectedSha.toLowerCase()) {
+        return CatalogUpdateResult(
+          outcome: CatalogUpdateOutcome.failedSilently,
+          remoteVersion: remoteVersion,
+          localVersion: local,
+          message: 'SHA-256 mismatch',
+        );
       }
 
       await _applyPack(packBytes, remoteVersion, manifest);
@@ -233,6 +235,22 @@ class CatalogUpdateService {
     }
   }
 
+  bool _isTrustedPackUrl(String url) {
+    Uri uri;
+    try {
+      uri = Uri.parse(url);
+    } catch (_) {
+      return false;
+    }
+    if (uri.scheme != 'https') return false;
+    if (uri.host.isEmpty) return false;
+    final normalized = uri.toString();
+    for (final origin in trustedPackOrigins) {
+      if (normalized.startsWith(origin)) return true;
+    }
+    return false;
+  }
+
   Future<Map<String, dynamic>?> _fetchManifest(http.Client client) async {
     try {
       final response =
@@ -248,16 +266,51 @@ class CatalogUpdateService {
 
   Future<List<int>?> _downloadBytes(http.Client client, String url) async {
     try {
+      if (!_isTrustedPackUrl(url)) return null;
       final response = await client.get(Uri.parse(url)).timeout(timeout);
       if (response.statusCode != 200) return null;
+      // Reject if the client followed a redirect to an untrusted final URL.
+      if (!_isTrustedPackUrl(response.request?.url.toString() ?? url)) {
+        return null;
+      }
       return response.bodyBytes;
     } catch (_) {
       return null;
     }
   }
 
-  /// Unpacks a zip (or inline test `files` map) into staging, then seeds via
-  /// [CatalogSeeder] so favorites & imports survive.
+  /// Rejects absolute paths, drive prefixes, backslashes, and `..`.
+  static String safeRelativePath(String name) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      throw StateError('Empty archive path');
+    }
+    if (trimmed.contains(String.fromCharCode(92))) {
+      throw StateError('Backslash path rejected: $name');
+    }
+    if (trimmed.startsWith('/') || trimmed.startsWith('~')) {
+      throw StateError('Absolute path rejected: $name');
+    }
+    if (RegExp(r'^[A-Za-z]:').hasMatch(trimmed)) {
+      throw StateError('Drive path rejected: $name');
+    }
+    final parts = p.posix.split(trimmed);
+    if (parts.any((part) => part == '..')) {
+      throw StateError('Path traversal rejected: $name');
+    }
+    return p.posix.joinAll(parts.where((part) => part.isNotEmpty && part != '.'));
+  }
+
+  File _safeStagingFile(String name) {
+    final relative = safeRelativePath(name);
+    final stagingRoot = p.normalize(_stagingDir.absolute.path);
+    final dest = File(p.normalize(p.join(stagingRoot, relative)));
+    if (!p.isWithin(stagingRoot, dest.path) && dest.path != stagingRoot) {
+      throw StateError('Resolved path escaped staging: $name');
+    }
+    return dest;
+  }
+
   Future<void> _applyPack(
     List<int> bytes,
     String remoteVersion,
@@ -273,7 +326,7 @@ class CatalogUpdateService {
       for (final entry in inline.entries) {
         final name = entry.key.toString();
         final content = entry.value;
-        final dest = File(p.join(_stagingDir.path, name));
+        final dest = _safeStagingFile(name);
         dest.parent.createSync(recursive: true);
         if (content is String) {
           if (name.endsWith('.json')) {
@@ -287,9 +340,9 @@ class CatalogUpdateService {
       final archive = ZipDecoder().decodeBytes(bytes);
       for (final file in archive) {
         if (!file.isFile) continue;
-        final out = File(p.join(_stagingDir.path, file.name));
-        out.parent.createSync(recursive: true);
-        await out.writeAsBytes(file.content as List<int>);
+        final dest = _safeStagingFile(file.name);
+        dest.parent.createSync(recursive: true);
+        await dest.writeAsBytes(file.content as List<int>);
       }
     }
 
@@ -305,15 +358,59 @@ class CatalogUpdateService {
 
     final dbPath = db.path;
     if (dbPath == null) {
+      // In-memory: seed in place. CatalogSeeder only clears catalog rows and
+      // restores favorites; callers that need crash-safety use file-backed DBs.
       await CatalogSeeder.seed(db, index, loadState);
       return;
     }
 
-    // File-backed: close, reseed on disk, reopen.
-    db.close();
-    await CatalogSeeder.seedFile(dbPath, indexJson, loadState);
-    if (onDbReopened != null) {
-      await onDbReopened!(dbPath);
+    // File-backed: seed into a temporary DB first, then atomically swap files
+    // so a mid-apply failure never leaves the live DB closed/empty/bulk_loading.
+    final liveFile = File(dbPath);
+    final backupPath = '$dbPath.pre-update';
+    final tempPath = '$dbPath.updating';
+    if (File(tempPath).existsSync()) File(tempPath).deleteSync();
+    if (File(backupPath).existsSync()) File(backupPath).deleteSync();
+    liveFile.copySync(tempPath);
+
+    try {
+      await CatalogSeeder.seedFile(tempPath, indexJson, loadState);
+      // Validate the temp DB before swapping.
+      final probe = AppDatabase.openFile(tempPath);
+      try {
+        if (probe.getMeta(CatalogSeeder.versionKey) != index.version) {
+          throw StateError('Temp catalog version mismatch');
+        }
+        if (probe.getMeta('bulk_loading') == '1') {
+          throw StateError('Temp catalog stuck in bulk_loading');
+        }
+        if (probe.frequencyCount() <= 0) {
+          throw StateError('Temp catalog empty');
+        }
+      } finally {
+        probe.close();
+      }
+
+      db.close();
+      liveFile.copySync(backupPath);
+      File(tempPath).renameSync(dbPath);
+      if (File(backupPath).existsSync()) File(backupPath).deleteSync();
+      if (onDbReopened != null) {
+        await onDbReopened!(dbPath);
+      }
+    } catch (e) {
+      // Restore live file if we already closed/swapped; otherwise leave live alone.
+      if (!liveFile.existsSync() && File(backupPath).existsSync()) {
+        File(backupPath).renameSync(dbPath);
+      }
+      if (File(tempPath).existsSync()) File(tempPath).deleteSync();
+      if (onDbReopened != null && dbPath.isNotEmpty) {
+        // Ensure caller has a live handle again after a failed close/swap.
+        try {
+          await onDbReopened!(dbPath);
+        } catch (_) {}
+      }
+      rethrow;
     }
   }
 }
