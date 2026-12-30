@@ -14,6 +14,8 @@ class FrequencyTile extends StatelessWidget {
     this.onFavorite,
   });
 
+  static const double verticalPadding = 5.0;
+
   final FrequencyRecord record;
   final VoidCallback onTap;
   final VoidCallback? onFavorite;
@@ -33,7 +35,10 @@ class FrequencyTile extends StatelessWidget {
     final tone = isRepeater ? RepeaterTones.of(record).cardLabel : null;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppTheme.pageInset,
+        vertical: verticalPadding,
+      ),
       child: Material(
         color: AppTheme.card,
         borderRadius: radius,

@@ -23,7 +23,9 @@ final String? shotsDir = Platform.environment['RADIO_ATLAS_SHOTS'];
 
 Future<void> saveShot(WidgetTester tester, String name) async {
   if (shotsDir == null) return;
-  final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(const ValueKey('shot')));
+  final boundary = tester.renderObject<RenderRepaintBoundary>(
+    find.byKey(const ValueKey('shot')),
+  );
   await tester.runAsync(() async {
     final image = await boundary.toImage(pixelRatio: 2.5);
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
@@ -32,9 +34,14 @@ Future<void> saveShot(WidgetTester tester, String name) async {
   });
 }
 
-Widget framed(Widget child) => RepaintBoundary(key: const ValueKey('shot'), child: child);
+Widget framed(Widget child) =>
+    RepaintBoundary(key: const ValueKey('shot'), child: child);
 
-void phone(WidgetTester tester, {Size size = const Size(412, 892), double textScale = 1}) {
+void phone(
+  WidgetTester tester, {
+  Size size = const Size(412, 892),
+  double textScale = 1,
+}) {
   tester.view.physicalSize = size * 2.5;
   tester.view.devicePixelRatio = 2.5;
   tester.platformDispatcher.textScaleFactorTestValue = textScale;
@@ -46,23 +53,27 @@ void phone(WidgetTester tester, {Size size = const Size(412, 892), double textSc
 
 Future<void> loadRealFonts() async {
   Future<void> load(String family, String path) async {
-    final loader = FontLoader(family)..addFont(
-      Future.value(ByteData.sublistView(File(path).readAsBytesSync())),
-    );
+    final loader = FontLoader(family)
+      ..addFont(
+        Future.value(ByteData.sublistView(File(path).readAsBytesSync())),
+      );
     await loader.load();
   }
 
   await load('Inter', 'assets/fonts/Inter.ttf');
   await load('JetBrainsMono', 'assets/fonts/JetBrainsMono.ttf');
 
-  const iconFont = 'bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf';
+  const iconFont =
+      'bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf';
   String? flutterRoot = Platform.environment['FLUTTER_ROOT'];
   if (flutterRoot == null || !File('$flutterRoot/$iconFont').existsSync()) {
     var dir = File(Platform.resolvedExecutable).parent;
     while (!File('${dir.path}/$iconFont').existsSync()) {
       final parent = dir.parent;
       if (parent.path == dir.path) {
-        throw StateError('Could not locate the Flutter SDK Material Icons font. Set FLUTTER_ROOT.');
+        throw StateError(
+          'Could not locate the Flutter SDK Material Icons font. Set FLUTTER_ROOT.',
+        );
       }
       dir = parent;
     }
@@ -83,11 +94,17 @@ void main() {
     expect(theme.textTheme.bodyMedium?.fontFamily, 'Inter');
     expect(theme.scaffoldBackgroundColor, AppTheme.background);
     expect(theme.colorScheme.primary, AppTheme.teal);
-    expect(AppTheme.accentGradient.colors, [AppTheme.teal, AppTheme.cyan, AppTheme.violet]);
+    expect(AppTheme.accentGradient.colors, [
+      AppTheme.teal,
+      AppTheme.cyan,
+      AppTheme.violet,
+    ]);
     expect(AppTheme.mono().fontFamily, 'JetBrainsMono');
   });
 
-  testWidgets('wave background animates and honours reduced motion', (tester) async {
+  testWidgets('wave background animates and honours reduced motion', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       const MaterialApp(
         home: WaveGradientBackground(child: SizedBox(width: 300, height: 200)),
@@ -109,7 +126,9 @@ void main() {
       MaterialApp(
         home: MediaQuery(
           data: const MediaQueryData(disableAnimations: true),
-          child: const WaveGradientBackground(child: SizedBox(width: 300, height: 200)),
+          child: const WaveGradientBackground(
+            child: SizedBox(width: 300, height: 200),
+          ),
         ),
       ),
     );
@@ -118,7 +137,9 @@ void main() {
     expect(tester.hasRunningAnimations, isFalse);
   });
 
-  testWidgets('setup screen shows the logo and progress over waves', (tester) async {
+  testWidgets('setup screen shows the logo and progress over waves', (
+    tester,
+  ) async {
     phone(tester);
     await tester.pumpWidget(
       framed(
@@ -126,16 +147,21 @@ void main() {
           debugShowCheckedModeBanner: false,
           theme: AppTheme.dark(),
           home: SetupScreen(
-            progress: const SeedProgress(0.62, 'Loading Pennsylvania · 41 of 51 states'),
+            progress: const SeedProgress(
+              0.62,
+              'Loading Pennsylvania · 41 of 51 states',
+            ),
             onRetry: () {},
           ),
         ),
       ),
     );
-    await tester.runAsync(() => precacheImage(
-          const AssetImage('assets/logo/radio_atlas_logo.png'),
-          tester.element(find.byType(SetupScreen)),
-        ));
+    await tester.runAsync(
+      () => precacheImage(
+        const AssetImage('assets/logo/radio_atlas_logo.png'),
+        tester.element(find.byType(SetupScreen)),
+      ),
+    );
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Radio Atlas'), findsOneWidget);
     expect(find.text('62%'), findsOneWidget);
@@ -155,24 +181,35 @@ void main() {
     expect(find.text('Try again'), findsOneWidget);
   });
 
-  testWidgets('main screens render, including narrow width and large text', (tester) async {
+  testWidgets('main screens render, including narrow width and large text', (
+    tester,
+  ) async {
     final root = Directory.systemTemp.createTempSync('radio_atlas_polish');
     addTearDown(() {
       if (root.existsSync()) root.deleteSync(recursive: true);
     });
     final db = AppDatabase.memory();
-    final controller = AppController(await realServices(db, root, states: ['PA', 'DE']));
+    final controller = AppController(
+      await realServices(db, root, states: ['PA', 'DE']),
+    );
     await controller.init();
     controller.setRegion(stateCode: 'PA');
 
     phone(tester);
     await tester.pumpWidget(
-      framed(ChangeNotifierProvider.value(value: controller, child: const RadioAtlasApp())),
+      framed(
+        ChangeNotifierProvider.value(
+          value: controller,
+          child: const RadioAtlasApp(),
+        ),
+      ),
     );
-    await tester.runAsync(() => precacheImage(
-          const AssetImage('assets/logo/radio_atlas_logo.png'),
-          tester.element(find.byType(RadioAtlasApp)),
-        ));
+    await tester.runAsync(
+      () => precacheImage(
+        const AssetImage('assets/logo/radio_atlas_logo.png'),
+        tester.element(find.byType(RadioAtlasApp)),
+      ),
+    );
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Explore'), findsWidgets);
@@ -213,19 +250,25 @@ void main() {
 
     await tester.tap(find.text('Explore'));
     await tester.pump(const Duration(milliseconds: 400));
-    await tester.tap(find.byTooltip('Radio presets'));
+    await tester.tap(find.text('Presets'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     expect(find.text('Radio Presets'), findsOneWidget);
     await saveShot(tester, 'presets');
-    await tester.pageBack();
+    // Presets is a bottom-nav tab now (the Explore header shortcut was removed).
+    await tester.tap(find.text('Explore'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
 
     // Small phone with large text: nothing should overflow.
     phone(tester, size: const Size(320, 640), textScale: 1.6);
     await tester.pumpWidget(
-      framed(ChangeNotifierProvider.value(value: controller, child: const RadioAtlasApp())),
+      framed(
+        ChangeNotifierProvider.value(
+          value: controller,
+          child: const RadioAtlasApp(),
+        ),
+      ),
     );
     await tester.pump(const Duration(milliseconds: 300));
     expect(tester.takeException(), isNull);

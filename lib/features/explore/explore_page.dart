@@ -5,12 +5,10 @@ import '../../app_controller.dart';
 import '../../core/formatters.dart';
 import '../../core/theme/app_theme.dart';
 import '../../widgets/frequency_tile.dart';
-import '../../widgets/region_picker.dart';
 import '../../widgets/filter_bar.dart';
 import '../../widgets/ui_kit.dart';
 import '../../widgets/wave_background.dart';
 import '../detail/frequency_detail_sheet.dart';
-import '../presets/presets_page.dart';
 
 class ExplorePage extends StatefulWidget {
   const ExplorePage({super.key});
@@ -42,10 +40,7 @@ class _ExplorePageState extends State<ExplorePage> {
 
   void _submitSearch(AppController controller, String value) {
     controller.updateFilter(
-      controller.filter.copyWith(
-        text: value,
-        clearText: value.trim().isEmpty,
-      ),
+      controller.filter.copyWith(text: value, clearText: value.trim().isEmpty),
     );
   }
 
@@ -54,6 +49,8 @@ class _ExplorePageState extends State<ExplorePage> {
     final controller = context.watch<AppController>();
     final filter = controller.filter;
     return Scaffold(
+      // The Filters sheet handles the keyboard itself.
+      resizeToAvoidBottomInset: false,
       body: Column(
         children: [
           _ExploreHero(
@@ -67,28 +64,43 @@ class _ExplorePageState extends State<ExplorePage> {
             },
             onChanged: () => setState(() {}),
           ),
-          const AtlasFilterBar(dense: true, showNationwide: true),
-
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 12),
-            child: RegionPicker(),
+          const AtlasFilterBar(
+            showNationwide: true,
+            // The space between the search box and the bar is split equally
+            // on either side of the header gradient's bottom edge.
+            topSpacing: AppTheme.sectionGap / 2,
+            bottomSpacing: 0,
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+            padding: const EdgeInsets.fromLTRB(
+              AppTheme.pageInset,
+              AppTheme.sectionGap,
+              AppTheme.pageInset,
+              0,
+            ),
             child: Row(
+              key: ValueKey('explore-count'),
               children: [
                 Text(
                   formatCount(controller.total),
-                  style: AppTheme.mono(size: 13.5, weight: FontWeight.w700, color: AppTheme.teal),
+                  style: AppTheme.mono(
+                    size: 13.5,
+                    weight: FontWeight.w700,
+                    color: AppTheme.teal,
+                  ),
                 ),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
                     filter.repeatersOnly ? 'repeaters' : 'channels',
-                    style: TextStyle(fontSize: 13, color: AppTheme.textSecondary),
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: AppTheme.textSecondary,
+                    ),
                   ),
                 ),
-                if (controller.selectedCounty != null || controller.selectedState != null)
+                if (controller.selectedCounty != null ||
+                    controller.selectedState != null)
                   Flexible(
                     child: Text(
                       controller.selectedCounty != null
@@ -96,7 +108,10 @@ class _ExplorePageState extends State<ExplorePage> {
                           : controller.selectedState!.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12.5, color: AppTheme.textSecondary),
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: AppTheme.textSecondary,
+                      ),
                     ),
                   ),
               ],
@@ -106,26 +121,29 @@ class _ExplorePageState extends State<ExplorePage> {
             child: controller.loading && controller.page.isEmpty
                 ? const _LoadingList()
                 : controller.page.isEmpty
-                    ? EmptyState(
-                        icon: Icons.travel_explore_rounded,
-                        title: 'No channels match',
-                        message: filter.repeatersOnly
-                            ? 'Try another search or state, or turn off Has PL tone.'
-                            : 'Try another search, service or county.',
-                      )
-                    : ListView.builder(
-                        controller: _scroll,
-                        padding: const EdgeInsets.only(top: 2, bottom: 16),
-                        itemCount: controller.page.length,
-                        itemBuilder: (context, index) {
-                          final record = controller.page[index];
-                          return FrequencyTile(
-                            record: record,
-                            onTap: () => showFrequencyDetail(context, record),
-                            onFavorite: () => controller.toggleFavorite(record),
-                          );
-                        },
-                      ),
+                ? EmptyState(
+                    icon: Icons.travel_explore_rounded,
+                    title: 'No channels match',
+                    message: filter.repeatersOnly
+                        ? 'Try another search or state, or turn off Has PL tone.'
+                        : 'Try another search, service or county.',
+                  )
+                : ListView.builder(
+                    controller: _scroll,
+                    padding: const EdgeInsets.only(
+                      top: AppTheme.sectionGap - FrequencyTile.verticalPadding,
+                      bottom: 16,
+                    ),
+                    itemCount: controller.page.length,
+                    itemBuilder: (context, index) {
+                      final record = controller.page[index];
+                      return FrequencyTile(
+                        record: record,
+                        onTap: () => showFrequencyDetail(context, record),
+                        onFavorite: () => controller.toggleFavorite(record),
+                      );
+                    },
+                  ),
           ),
         ],
       ),
@@ -156,11 +174,17 @@ class _ExploreHero extends StatelessWidget {
         child: SafeArea(
           bottom: false,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 8, 14),
+            padding: const EdgeInsets.fromLTRB(
+              AppTheme.pageInset,
+              10,
+              AppTheme.pageInset,
+              AppTheme.sectionGap / 2,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(
+                  key: const ValueKey('explore-header'),
                   children: [
                     const AppLogo(size: 40, glow: true),
                     const SizedBox(width: 12),
@@ -174,12 +198,17 @@ class _ExploreHero extends StatelessWidget {
                               fontSize: 11,
                               letterSpacing: 2.2,
                               fontWeight: FontWeight.w700,
-                              color: Color.lerp(AppTheme.teal, AppTheme.textPrimary, 0.55),
+                              color: Color.lerp(
+                                AppTheme.teal,
+                                AppTheme.textPrimary,
+                                0.55,
+                              ),
                             ),
                           ),
                           Text(
                             'Explore',
-                            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                            style: Theme.of(context).textTheme.headlineSmall
+                                ?.copyWith(
                                   fontWeight: FontWeight.w800,
                                   letterSpacing: -0.4,
                                 ),
@@ -187,44 +216,31 @@ class _ExploreHero extends StatelessWidget {
                         ],
                       ),
                     ),
-                    IconButton.filledTonal(
-                      tooltip: 'Radio presets',
-                      style: IconButton.styleFrom(
-                        backgroundColor: AppTheme.hairline,
-                        foregroundColor: AppTheme.textPrimary,
-                      ),
-                      onPressed: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(builder: (_) => const PresetsPage()),
-                        );
-                      },
-                      icon: const Icon(Icons.tune_rounded),
-                    ),
-                    const SizedBox(width: 8),
                   ],
                 ),
-                const SizedBox(height: 14),
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: TextField(
-                    controller: search,
-                    textInputAction: TextInputAction.search,
-                    decoration: InputDecoration(
-                      prefixIcon: Icon(Icons.search_rounded, color: AppTheme.cyan),
-                      hintText: 'Agency, callsign, city or 155.34',
-                      fillColor: AppTheme.glass.withValues(alpha: 0.94),
-                      hintStyle: TextStyle(color: AppTheme.textSecondary),
-                      suffixIcon: search.text.isEmpty
-                          ? null
-                          : IconButton(
-                              tooltip: 'Clear search',
-                              icon: const Icon(Icons.close_rounded),
-                              onPressed: onClear,
-                            ),
+                const SizedBox(height: AppTheme.sectionGap),
+                TextField(
+                  key: const ValueKey('explore-search'),
+                  controller: search,
+                  textInputAction: TextInputAction.search,
+                  decoration: InputDecoration(
+                    prefixIcon: Icon(
+                      Icons.search_rounded,
+                      color: AppTheme.cyan,
                     ),
-                    onChanged: (_) => onChanged(),
-                    onSubmitted: onSubmit,
+                    hintText: 'Agency, callsign, city or 155.34',
+                    fillColor: AppTheme.glass.withValues(alpha: 0.94),
+                    hintStyle: TextStyle(color: AppTheme.textSecondary),
+                    suffixIcon: search.text.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'Clear search',
+                            icon: const Icon(Icons.close_rounded),
+                            onPressed: onClear,
+                          ),
                   ),
+                  onChanged: (_) => onChanged(),
+                  onSubmitted: onSubmit,
                 ),
               ],
             ),
@@ -241,11 +257,16 @@ class _LoadingList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListView.builder(
-      padding: const EdgeInsets.only(top: 2),
+      padding: const EdgeInsets.only(
+        top: AppTheme.sectionGap - FrequencyTile.verticalPadding,
+      ),
       itemCount: 6,
       itemBuilder: (_, i) => Container(
         height: 104,
-        margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+        margin: const EdgeInsets.symmetric(
+          horizontal: AppTheme.pageInset,
+          vertical: FrequencyTile.verticalPadding,
+        ),
         decoration: BoxDecoration(
           color: AppTheme.card.withValues(alpha: 0.7 - i * 0.08),
           borderRadius: BorderRadius.circular(AppTheme.radiusMd),

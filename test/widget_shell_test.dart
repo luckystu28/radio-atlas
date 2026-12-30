@@ -18,11 +18,16 @@ void main() {
   // reduced motion and pumpAndSettle can settle. Animation itself is covered
   // in ui_polish_test.dart.
   setUp(() {
-    TestWidgetsFlutterBinding.instance.platformDispatcher.accessibilityFeaturesTestValue =
-        const FakeAccessibilityFeatures(disableAnimations: true);
+    TestWidgetsFlutterBinding
+        .instance
+        .platformDispatcher
+        .accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+      disableAnimations: true,
+    );
   });
   tearDown(() {
-    TestWidgetsFlutterBinding.instance.platformDispatcher.clearAccessibilityFeaturesTestValue();
+    TestWidgetsFlutterBinding.instance.platformDispatcher
+        .clearAccessibilityFeaturesTestValue();
   });
 
   testWidgets('shell shows explore list and bottom navigation', (tester) async {
@@ -71,7 +76,9 @@ void main() {
   });
 
   testWidgets('preset generator previews channels offline', (tester) async {
-    final root = Directory.systemTemp.createTempSync('radio_atlas_preset_widget');
+    final root = Directory.systemTemp.createTempSync(
+      'radio_atlas_preset_widget',
+    );
     addTearDown(() {
       if (root.existsSync()) root.deleteSync(recursive: true);
     });
@@ -90,7 +97,11 @@ void main() {
     await tester.pump();
     expect(find.text('Radio Presets'), findsOneWidget);
     // The preview summary sits below the option panels on the redesigned page.
-    for (var i = 0; i < 8 && find.textContaining('channels · skipped').evaluate().isEmpty; i++) {
+    for (
+      var i = 0;
+      i < 8 && find.textContaining('channels · skipped').evaluate().isEmpty;
+      i++
+    ) {
       await tester.drag(find.byType(ListView), const Offset(0, -300));
       await tester.pump();
     }
@@ -98,8 +109,12 @@ void main() {
     db.close();
   });
 
-  testWidgets('packs, region picker and map style work with real data', (tester) async {
-    final root = Directory.systemTemp.createTempSync('radio_atlas_region_widget');
+  testWidgets('packs, region picker and map style work with real data', (
+    tester,
+  ) async {
+    final root = Directory.systemTemp.createTempSync(
+      'radio_atlas_region_widget',
+    );
     addTearDown(() {
       if (root.existsSync()) root.deleteSync(recursive: true);
     });
@@ -107,23 +122,34 @@ void main() {
     final controller = AppController(await realServices(db, root));
     await controller.init();
     await tester.pumpWidget(
-      ChangeNotifierProvider.value(value: controller, child: const RadioAtlasApp()),
+      ChangeNotifierProvider.value(
+        value: controller,
+        child: const RadioAtlasApp(),
+      ),
     );
     await tester.pump(const Duration(milliseconds: 50));
 
-    await tester.tap(find.text('All states'));
+    await tester.tap(find.byKey(const ValueKey('filters-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('filter-state')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, 'delaw');
     await tester.pump();
     await tester.tap(find.text('Delaware'));
     await tester.pumpAndSettle();
     expect(controller.filter.stateCode, 'DE');
-    await tester.tap(find.text('All counties'));
+    await tester.tap(find.byKey(const ValueKey('filter-county')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Sussex County'));
     await tester.pumpAndSettle();
     expect(controller.filter.countyFips, '10005');
-    expect(controller.total, controller.selectedCounty!.recordCount + controller.services.index.nationalCount);
+    await tester.tap(find.byKey(const ValueKey('filters-done')));
+    await tester.pumpAndSettle();
+    expect(
+      controller.total,
+      controller.selectedCounty!.recordCount +
+          controller.services.index.nationalCount,
+    );
 
     await tester.tap(find.text('Map'));
     for (var i = 0; i < 6; i++) {
@@ -138,10 +164,12 @@ void main() {
     await tester.tap(find.byIcon(Icons.layers));
     await tester.pumpAndSettle();
     // The text inside the menu item does not itself receive hit tests.
-    await tester.tap(find.ancestor(
-      of: find.text('Satellite'),
-      matching: find.byWidgetPredicate((w) => w is CheckedPopupMenuItem),
-    ));
+    await tester.tap(
+      find.ancestor(
+        of: find.text('Satellite'),
+        matching: find.byWidgetPredicate((w) => w is CheckedPopupMenuItem),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(controller.mapStyle.name, 'satellite');
     expect(find.textContaining('Maxar'), findsOneWidget);

@@ -33,30 +33,31 @@ FrequencyRecord repeater({
   String source = 'HearHam',
   String notes = 'Repeater',
   String? call = 'W3RPT',
-}) =>
-    FrequencyRecord(
-      frequencyHz: hz,
-      inputFrequencyHz: input,
-      offsetHz: input == null ? null : input - hz,
-      mode: 'FM',
-      tone: tone,
-      dpl: dpl,
-      callsign: call,
-      serviceType: 'Amateur/Ham',
-      stateCode: 'PA',
-      countyName: 'Centre County',
-      countyFips: '42027',
-      city: 'State College',
-      latitude: 40.79,
-      longitude: -77.86,
-      source: source,
-      notes: notes,
-      packId: 'PA-42027',
-    );
+}) => FrequencyRecord(
+  frequencyHz: hz,
+  inputFrequencyHz: input,
+  offsetHz: input == null ? null : input - hz,
+  mode: 'FM',
+  tone: tone,
+  dpl: dpl,
+  callsign: call,
+  serviceType: 'Amateur/Ham',
+  stateCode: 'PA',
+  countyName: 'Centre County',
+  countyFips: '42027',
+  city: 'State College',
+  latitude: 40.79,
+  longitude: -77.86,
+  source: source,
+  notes: notes,
+  packId: 'PA-42027',
+);
 
 double _contrast(Color a, Color b) {
-  double channel(double v) => v <= 0.04045 ? v / 12.92 : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
-  double lum(Color c) => 0.2126 * channel(c.r) + 0.7152 * channel(c.g) + 0.0722 * channel(c.b);
+  double channel(double v) =>
+      v <= 0.04045 ? v / 12.92 : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
+  double lum(Color c) =>
+      0.2126 * channel(c.r) + 0.7152 * channel(c.g) + 0.0722 * channel(c.b);
   final la = lum(a);
   final lb = lum(b);
   return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
@@ -97,7 +98,10 @@ void main() {
     });
 
     test('DCS pairs and colour codes', () {
-      expect(RepeaterTones.parse('DPL 365|DPL 364').cardLabel, 'TX DCS 365 / RX DCS 364');
+      expect(
+        RepeaterTones.parse('DPL 365|DPL 364').cardLabel,
+        'TX DCS 365 / RX DCS 364',
+      );
       final cc = RepeaterTones.parse('CC 1');
       expect(cc.hasTone, isFalse);
       expect(cc.cardLabel, 'CC 1');
@@ -107,22 +111,46 @@ void main() {
     });
 
     test('multiple tones on one side', () {
-      expect(RepeaterTones.parse('77.0/141.3').cardLabel, 'PL 77.0 Hz / PL 141.3 Hz');
+      expect(
+        RepeaterTones.parse('77.0/141.3').cardLabel,
+        'PL 77.0 Hz / PL 141.3 Hz',
+      );
     });
 
     test('offset labels', () {
       expect(RepeaterInfo.offsetLabel(repeater()), '\u22120.600 MHz');
-      expect(RepeaterInfo.offsetLabel(repeater(hz: 447000000, input: 452000000)), '+5.000 MHz');
-      expect(RepeaterInfo.offsetLabel(repeater(input: null, notes: 'Node')), 'Simplex');
-      expect(RepeaterInfo.offsetLabel(repeater(input: null, source: 'FCC ULS', notes: 'Base')), isNull);
+      expect(
+        RepeaterInfo.offsetLabel(repeater(hz: 447000000, input: 452000000)),
+        '+5.000 MHz',
+      );
+      expect(
+        RepeaterInfo.offsetLabel(repeater(input: null, notes: 'Node')),
+        'Simplex',
+      );
+      expect(
+        RepeaterInfo.offsetLabel(
+          repeater(input: null, source: 'FCC ULS', notes: 'Base'),
+        ),
+        isNull,
+      );
     });
 
     test('repeater detection', () {
       expect(RepeaterInfo.isRepeater(repeater()), isTrue);
-      expect(RepeaterInfo.isRepeater(repeater(source: 'FCC ULS', notes: 'Repeater, trunked')), isTrue);
-      expect(RepeaterInfo.isRepeater(repeater(source: 'FCC ULS', notes: 'Base')), isTrue); // duplex input
       expect(
-        RepeaterInfo.isRepeater(repeater(source: 'FCC FM Query', notes: 'FM station', input: null)),
+        RepeaterInfo.isRepeater(
+          repeater(source: 'FCC ULS', notes: 'Repeater, trunked'),
+        ),
+        isTrue,
+      );
+      expect(
+        RepeaterInfo.isRepeater(repeater(source: 'FCC ULS', notes: 'Base')),
+        isTrue,
+      ); // duplex input
+      expect(
+        RepeaterInfo.isRepeater(
+          repeater(source: 'FCC FM Query', notes: 'FM station', input: null),
+        ),
         isFalse,
       );
     });
@@ -136,7 +164,11 @@ void main() {
       dir = Directory.systemTemp.createTempSync('radio_atlas_repeaters');
       final path = '${dir.path}/atlas.sqlite';
       AppDatabase.openFile(path).close();
-      await CatalogSeeder.seedFile(path, readAsset('assets/catalog/catalog.json'), loadStateFile);
+      await CatalogSeeder.seedFile(
+        path,
+        readAsset('assets/catalog/catalog.json'),
+        loadStateFile,
+      );
       db = AppDatabase.openFile(path);
     });
 
@@ -145,15 +177,31 @@ void main() {
       dir.deleteSync(recursive: true);
     });
 
-    int count(String where) => db.raw.select('SELECT COUNT(*) AS n FROM frequencies WHERE $where').first['n'] as int;
+    int count(String where) =>
+        db.raw
+                .select('SELECT COUNT(*) AS n FROM frequencies WHERE $where')
+                .first['n']
+            as int;
 
     test('refreshed HearHam repeaters and tones are bundled', () {
-      final index = CatalogIndex.parse(readAsset('assets/catalog/catalog.json'));
+      final index = CatalogIndex.parse(
+        readAsset('assets/catalog/catalog.json'),
+      );
       expect(index.version, '2026.12.29');
       expect(count("source = 'HearHam'"), 12449);
       expect(count("source = 'HearHam' AND notes LIKE 'Repeater%'"), 11497);
-      expect(count("source = 'HearHam' AND ${AppDatabase.toneSql.replaceAll('f.', '')}"), 9463);
-      expect(count("source = 'HearHam' AND tone LIKE 'DPL%' OR source = 'HearHam' AND tone LIKE '%|DPL%'"), greaterThan(100));
+      expect(
+        count(
+          "source = 'HearHam' AND ${AppDatabase.toneSql.replaceAll('f.', '')}",
+        ),
+        9463,
+      );
+      expect(
+        count(
+          "source = 'HearHam' AND tone LIKE 'DPL%' OR source = 'HearHam' AND tone LIKE '%|DPL%'",
+        ),
+        greaterThan(100),
+      );
       expect(count("source = 'HearHam' AND tone LIKE '%|%'"), 130);
       // Non-HearHam sources are unchanged.
       expect(count("source <> 'HearHam'"), 935087);
@@ -163,13 +211,28 @@ void main() {
       final all = db.query(const FrequencyQuery(repeatersOnly: true, limit: 5));
       expect(all.total, greaterThan(12000));
       expect(all.items.every(RepeaterInfo.isRepeater), isTrue);
-      final hh = db.query(const FrequencyQuery(repeatersOnly: true, serviceType: 'Amateur/Ham', limit: 5));
+      final hh = db.query(
+        const FrequencyQuery(
+          repeatersOnly: true,
+          serviceType: 'Amateur/Ham',
+          limit: 5,
+        ),
+      );
       expect(hh.total, greaterThanOrEqualTo(12449));
-      final pa = db.query(const FrequencyQuery(repeatersOnly: true, stateCode: 'PA', includeNationwide: false, limit: 500));
+      final pa = db.query(
+        const FrequencyQuery(
+          repeatersOnly: true,
+          stateCode: 'PA',
+          includeNationwide: false,
+          limit: 500,
+        ),
+      );
       expect(pa.total, greaterThan(0));
       expect(pa.total, lessThan(all.total));
       expect(pa.items.every((r) => r.stateCode == 'PA'), isTrue);
-      final tones = db.query(const FrequencyQuery(repeatersOnly: true, toneOnly: true, limit: 500));
+      final tones = db.query(
+        const FrequencyQuery(repeatersOnly: true, toneOnly: true, limit: 500),
+      );
       expect(tones.total, greaterThan(9000));
       expect(tones.total, lessThan(all.total));
       expect(tones.items.every((r) => RepeaterTones.of(r).hasTone), isTrue);
@@ -340,17 +403,37 @@ void main() {
       expect(row[8], '023');
     });
 
-    test('W1KK mixed DCS downlink / CTCSS uplink exports as Cross Tone->DTCS', () {
-      final row = chirp(repeater(tone: 'DPL 271|100.0', call: 'W1KK', hz: 927800000, input: 902062500));
-      expect(row[5], 'Cross');
-      expect(row[6], '100.0'); // rToneFreq: CTCSS the radio transmits (uplink)
-      expect(row[10], '271'); // RxDtcsCode: DCS the radio receives (downlink)
-      expect(row[9], 'NN');
-      expect(row[11], 'Tone->DTCS');
-    });
+    test(
+      'W1KK mixed DCS downlink / CTCSS uplink exports as Cross Tone->DTCS',
+      () {
+        final row = chirp(
+          repeater(
+            tone: 'DPL 271|100.0',
+            call: 'W1KK',
+            hz: 927800000,
+            input: 902062500,
+          ),
+        );
+        expect(row[5], 'Cross');
+        expect(
+          row[6],
+          '100.0',
+        ); // rToneFreq: CTCSS the radio transmits (uplink)
+        expect(row[10], '271'); // RxDtcsCode: DCS the radio receives (downlink)
+        expect(row[9], 'NN');
+        expect(row[11], 'Tone->DTCS');
+      },
+    );
 
     test('W1MRA mixed DCS downlink / CTCSS uplink with NAC exports as Cross Tone->DTCS', () {
-      final row = chirp(repeater(tone: 'DPL 244|131.8;NAC 293', call: 'W1MRA', hz: 927700000, input: 902700000));
+      final row = chirp(
+        repeater(
+          tone: 'DPL 244|131.8;NAC 293',
+          call: 'W1MRA',
+          hz: 927700000,
+          input: 902700000,
+        ),
+      );
       expect(row[5], 'Cross');
       expect(row[6], '131.8');
       expect(row[10], '244');
@@ -378,26 +461,48 @@ void main() {
   group('widgets', () {
     setUpAll(loadRealFonts);
     setUp(() {
-      TestWidgetsFlutterBinding.instance.platformDispatcher.accessibilityFeaturesTestValue =
-          const FakeAccessibilityFeatures(disableAnimations: true);
+      TestWidgetsFlutterBinding
+          .instance
+          .platformDispatcher
+          .accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+        disableAnimations: true,
+      );
     });
     tearDown(() {
-      TestWidgetsFlutterBinding.instance.platformDispatcher.clearAccessibilityFeaturesTestValue();
+      TestWidgetsFlutterBinding.instance.platformDispatcher
+          .clearAccessibilityFeaturesTestValue();
       AppTheme.apply(AtlasThemeSpec.sunset.dark!);
     });
 
     testWidgets('repeater list card shows offset and PL tone', (tester) async {
       AppTheme.apply(AtlasThemeSpec.sunset.dark!);
-      await tester.pumpWidget(MaterialApp(
-        theme: AppTheme.build(AtlasThemeSpec.sunset.dark!),
-        home: Scaffold(
-          body: Column(children: [
-            FrequencyTile(record: repeater(tone: '100.0'), onTap: () {}),
-            FrequencyTile(record: repeater(tone: '88.5|123.0', hz: 447000000, input: 452000000), onTap: () {}),
-            FrequencyTile(record: repeater(tone: 'DPL 023'), onTap: () {}),
-          ]),
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.build(AtlasThemeSpec.sunset.dark!),
+          home: Scaffold(
+            body: Column(
+              children: [
+                FrequencyTile(
+                  record: repeater(tone: '100.0'),
+                  onTap: () {},
+                ),
+                FrequencyTile(
+                  record: repeater(
+                    tone: '88.5|123.0',
+                    hz: 447000000,
+                    input: 452000000,
+                  ),
+                  onTap: () {},
+                ),
+                FrequencyTile(
+                  record: repeater(tone: 'DPL 023'),
+                  onTap: () {},
+                ),
+              ],
+            ),
+          ),
         ),
-      ));
+      );
       expect(find.text('Offset \u22120.600 MHz'), findsNWidgets(2));
       expect(find.text('Offset +5.000 MHz'), findsOneWidget);
       expect(find.text('PL 100.0 Hz'), findsOneWidget);
@@ -405,7 +510,9 @@ void main() {
       expect(find.text('DCS 023'), findsOneWidget);
     });
 
-    testWidgets('detail sheet breaks down repeater offset and tones', (tester) async {
+    testWidgets('detail sheet breaks down repeater offset and tones', (
+      tester,
+    ) async {
       final root = Directory.systemTemp.createTempSync('radio_atlas_detail');
       addTearDown(() {
         if (root.existsSync()) root.deleteSync(recursive: true);
@@ -414,20 +521,25 @@ void main() {
       final services = await realServices(db, root);
       final controller = AppController(services);
       await controller.init();
-      await tester.pumpWidget(ChangeNotifierProvider.value(
-        value: controller,
-        child: MaterialApp(
-          theme: AppTheme.build(AtlasThemeSpec.sunset.dark!),
-          home: Scaffold(
-            body: Builder(
-              builder: (context) => TextButton(
-                onPressed: () => showFrequencyDetail(context, repeater(tone: '88.5|123.0;CC 1')),
-                child: const Text('open'),
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: controller,
+          child: MaterialApp(
+            theme: AppTheme.build(AtlasThemeSpec.sunset.dark!),
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => showFrequencyDetail(
+                    context,
+                    repeater(tone: '88.5|123.0;CC 1'),
+                  ),
+                  child: const Text('open'),
+                ),
               ),
             ),
           ),
         ),
-      ));
+      );
       await tester.tap(find.text('open'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
@@ -441,7 +553,9 @@ void main() {
       db.close();
     });
 
-    testWidgets('Explore Repeaters filter lists repeaters across the US', (tester) async {
+    testWidgets('Explore Repeaters filter lists repeaters across the US', (
+      tester,
+    ) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(412, 900);
       addTearDown(tester.view.reset);
@@ -453,11 +567,24 @@ void main() {
       final services = await realServices(db, root, states: ['DE', 'PA']);
       final controller = AppController(services);
       await controller.init();
-      await tester.pumpWidget(ChangeNotifierProvider.value(value: controller, child: const RadioAtlasApp()));
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: controller,
+          child: const RadioAtlasApp(),
+        ),
+      );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
       final before = controller.total;
-      expect(find.byKey(const ValueKey('filter-repeaters-menu')), findsOneWidget);
+      expect(find.byKey(const ValueKey('filters-button')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('filters-button')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('filter-repeaters-menu')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('filters-done')));
+      await tester.pumpAndSettle();
       controller.updateFilter(
         controller.filter.withRepeaterFilter(RepeaterFilter.repeatersOnly),
       );
@@ -491,44 +618,74 @@ void main() {
         if (spec.dark != null) ('${spec.id}-dark', spec.dark!),
         if (spec.light != null) ('${spec.id}-light', spec.light!),
       ].whereType<(String, AtlasPalette)>()) {
-        testWidgets('repeater offset and tone pills meet WCAG AA: $name', (tester) async {
+        testWidgets('repeater offset and tone pills meet WCAG AA: $name', (
+          tester,
+        ) async {
           tester.view.devicePixelRatio = 1;
           tester.view.physicalSize = const Size(412, 900);
           addTearDown(tester.view.reset);
           AppTheme.apply(palette);
           const shot = ValueKey('repeater-shot');
-          await tester.pumpWidget(RepaintBoundary(
-            key: shot,
-            child: MaterialApp(
-              debugShowCheckedModeBanner: false,
-              theme: AppTheme.build(palette),
-              home: Scaffold(
-                body: Column(children: [
-                  FrequencyTile(record: repeater(tone: '88.5|123.0'), onTap: () {}),
-                  FrequencyTile(record: repeater(tone: null), onTap: () {}),
-                ]),
+          await tester.pumpWidget(
+            RepaintBoundary(
+              key: shot,
+              child: MaterialApp(
+                debugShowCheckedModeBanner: false,
+                theme: AppTheme.build(palette),
+                home: Scaffold(
+                  body: Column(
+                    children: [
+                      FrequencyTile(
+                        record: repeater(tone: '88.5|123.0'),
+                        onTap: () {},
+                      ),
+                      FrequencyTile(record: repeater(tone: null), onTap: () {}),
+                    ],
+                  ),
+                ),
               ),
             ),
-          ));
+          );
           await tester.pump();
-          final image = await tester.runAsync(() => tester.renderObject<RenderRepaintBoundary>(find.byKey(shot)).toImage());
-          final data = (await tester.runAsync(() => image!.toByteData(format: ui.ImageByteFormat.rawRgba)))!;
+          final image = await tester.runAsync(
+            () => tester
+                .renderObject<RenderRepaintBoundary>(find.byKey(shot))
+                .toImage(),
+          );
+          final data = (await tester.runAsync(
+            () => image!.toByteData(format: ui.ImageByteFormat.rawRgba),
+          ))!;
           final w = image!.width;
-          for (final label in ['Offset \u22120.600 MHz', 'TX 88.5 / RX 123.0', 'No PL tone listed']) {
+          for (final label in [
+            'Offset \u22120.600 MHz',
+            'TX 88.5 / RX 123.0',
+            'No PL tone listed',
+          ]) {
             final rect = tester.getRect(find.text(label).first);
             // Most common colour inside the text box is its background; the
             // colour farthest from it in luminance is the glyph core.
             final counts = <int, int>{};
             final pixels = <Color>[];
-            for (var y = rect.top.ceil() + 1; y < rect.bottom.floor() - 1; y++) {
+            for (
+              var y = rect.top.ceil() + 1;
+              y < rect.bottom.floor() - 1;
+              y++
+            ) {
               for (var x = rect.left.ceil(); x < rect.right.floor(); x++) {
                 final i = (y * w + x) * 4;
-                final c = Color.fromARGB(255, data.getUint8(i), data.getUint8(i + 1), data.getUint8(i + 2));
+                final c = Color.fromARGB(
+                  255,
+                  data.getUint8(i),
+                  data.getUint8(i + 1),
+                  data.getUint8(i + 2),
+                );
                 pixels.add(c);
                 counts[c.toARGB32()] = (counts[c.toARGB32()] ?? 0) + 1;
               }
             }
-            final bgValue = counts.entries.reduce((a, b) => a.value >= b.value ? a : b).key;
+            final bgValue = counts.entries
+                .reduce((a, b) => a.value >= b.value ? a : b)
+                .key;
             final bg = Color(bgValue);
             var best = 1.0;
             for (final c in pixels) {
