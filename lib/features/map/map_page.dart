@@ -10,7 +10,6 @@ import 'package:provider/provider.dart';
 import '../../app_controller.dart';
 import '../../core/formatters.dart';
 import '../../core/rf/repeater_info.dart';
-import '../../core/rf/receiver_profile.dart';
 import '../../core/geo/geo_math.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/db/app_database.dart';
@@ -18,7 +17,6 @@ import '../../data/models/query_filter.dart';
 import '../../data/packs/map_style.dart';
 import '../../widgets/frequency_tile.dart';
 import '../../widgets/filter_bar.dart';
-import '../../widgets/region_picker.dart';
 import '../../widgets/ui_kit.dart';
 import '../../data/models/frequency_record.dart';
 import '../detail/frequency_detail_sheet.dart';
@@ -39,6 +37,8 @@ class _MapPageState extends State<MapPage> {
   Timer? _debounce;
   bool _ready = false;
   FrequencyQuery? _shownFilter;
+  String? _shownRegion;
+  bool _regionSeen = false;
   List<SiteGroup> _sites = [];
   List<_Bubble> _bubbles = [];
 
@@ -51,9 +51,15 @@ class _MapPageState extends State<MapPage> {
   void _onReady() {
     _ready = true;
     final controller = context.read<AppController>();
-    if (controller.mapCenter == null && controller.selectedState != null) _jumpToRegion();
+    if (controller.mapCenter == null && controller.selectedState != null) {
+      _jumpToRegion();
+    }
     _reload();
-    unawaited(_locate(move: controller.mapCenter == null && controller.selectedState == null));
+    unawaited(
+      _locate(
+        move: controller.mapCenter == null && controller.selectedState == null,
+      ),
+    );
   }
 
   Future<void> _locate({required bool move}) async {
@@ -123,15 +129,24 @@ class _MapPageState extends State<MapPage> {
       if (camera.zoom >= _stateZoom) {
         for (final county in controller.services.counties) {
           final n = counts[county.countyFips] ?? 0;
-          if (n == 0 || !view.contains(county.latitude, county.longitude)) continue;
-          bubbles.add(_Bubble(county.name, county.latitude, county.longitude, n));
+          if (n == 0 || !view.contains(county.latitude, county.longitude)) {
+            continue;
+          }
+          bubbles.add(
+            _Bubble(county.name, county.latitude, county.longitude, n),
+          );
         }
       } else {
         controller.services.index.countiesByState.forEach((code, counties) {
-          final n = counties.fold(0, (sum, c) => sum + (counts[c.countyFips] ?? 0));
+          final n = counties.fold(
+            0,
+            (sum, c) => sum + (counts[c.countyFips] ?? 0),
+          );
           if (n == 0) return;
-          final lat = counties.fold(0.0, (s, c) => s + c.latitude) / counties.length;
-          final lon = counties.fold(0.0, (s, c) => s + c.longitude) / counties.length;
+          final lat =
+              counties.fold(0.0, (s, c) => s + c.latitude) / counties.length;
+          final lon =
+              counties.fold(0.0, (s, c) => s + c.longitude) / counties.length;
           bubbles.add(_Bubble(code, lat, lon, n));
         });
       }
@@ -157,7 +172,12 @@ class _MapPageState extends State<MapPage> {
       } else {
         final (main, spot) = kept[hit];
         kept[hit] = (
-          _Bubble(main.name.endsWith(' area') ? main.name : '${main.name} area', main.latitude, main.longitude, main.count + b.count),
+          _Bubble(
+            main.name.endsWith(' area') ? main.name : '${main.name} area',
+            main.latitude,
+            main.longitude,
+            main.count + b.count,
+          ),
           spot,
         );
       }
@@ -225,6 +245,18 @@ class _MapPageState extends State<MapPage> {
     if (_ready && !identical(_shownFilter, controller.filter)) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _reload());
     }
+    // State/County now live in the Filters sheet: jump the camera when they change.
+    final region =
+        '${controller.filter.stateCode}|${controller.filter.countyFips}';
+    if (!_regionSeen) {
+      _regionSeen = true;
+      _shownRegion = region;
+    } else if (_shownRegion != region) {
+      _shownRegion = region;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _ready) _jumpToRegion();
+      });
+    }
     final selected = controller.selected;
     final range = selected == null ? null : controller.rangeFor(selected);
     final style = controller.mapStyle;
@@ -255,7 +287,11 @@ class _MapPageState extends State<MapPage> {
             onSelected: controller.setMapStyle,
             itemBuilder: (_) => [
               for (final s in MapStyle.values)
-                CheckedPopupMenuItem(value: s, checked: s == style, child: Text(s.label)),
+                CheckedPopupMenuItem(
+                  value: s,
+                  checked: s == style,
+                  child: Text(s.label),
+                ),
             ],
           ),
           IconButton(
@@ -267,84 +303,25 @@ class _MapPageState extends State<MapPage> {
       ),
       body: Column(
         children: [
-          const SizedBox(height: 8),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: RegionPicker(onChanged: _jumpToRegion),
-          ),
           const SizedBox(height: 4),
-          const AtlasFilterBar(dense: true, showNationwide: false),
-
-          Padding(
-            key: const ValueKey('map-receiver-terrain'),
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 168,
-                    child: DropdownButtonFormField<ReceiverKind>(
-                      key: const ValueKey('map-receiver'),
-                      isExpanded: true,
-                      initialValue: controller.receiver.kind,
-                      decoration: const InputDecoration(
-                        isDense: true,
-                        labelText: 'Receiver',
-                        border: OutlineInputBorder(),
-                        contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                      ),
-                      items: [
-                        for (final profile in ReceiverProfile.all)
-                          DropdownMenuItem(
-                            value: profile.kind,
-                            child: Text(profile.label, overflow: TextOverflow.ellipsis),
-                          ),
-                      ],
-                      onChanged: (kind) {
-                        if (kind != null) {
-                          controller.setReceiver(ReceiverProfile.byKind(kind));
-                        }
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  SizedBox(
-                    width: 140,
-                    child: DropdownButtonFormField<TerrainPreset>(
-                      key: const ValueKey('map-terrain'),
-                      isExpanded: true,
-                      initialValue: controller.terrain,
-                      decoration: const InputDecoration(
-                        isDense: true,
-                        labelText: 'Terrain',
-                        border: OutlineInputBorder(),
-                        contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                      ),
-                      items: [
-                        for (final terrain in TerrainPreset.values)
-                          DropdownMenuItem(
-                            value: terrain,
-                            child: Text(terrain.label, overflow: TextOverflow.ellipsis),
-                          ),
-                      ],
-                      onChanged: (value) {
-                        if (value != null) controller.setTerrain(value);
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ),
+          const AtlasFilterBar(
+            dense: true,
+            showNationwide: false,
+            showMapControls: true,
           ),
+
           ValueListenableBuilder<String?>(
             valueListenable: cache.problem,
-            builder: (_, problem, _) => problem == null || controller.strictOffline
+            builder: (_, problem, _) =>
+                problem == null || controller.strictOffline
                 ? const SizedBox.shrink()
                 : Container(
                     width: double.infinity,
                     color: const Color(0xFF3D2A00),
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 6,
+                    ),
                     child: Text(problem),
                   ),
           ),
@@ -361,20 +338,27 @@ class _MapPageState extends State<MapPage> {
                     interactionOptions: const InteractionOptions(
                       flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
                     ),
-                    onMapReady: () => WidgetsBinding.instance.addPostFrameCallback((_) {
-                      if (mounted) _onReady();
-                    }),
-                    onTap: (tap, latlng) =>
-                        controller.setDroppedPin(GeoPoint(latlng.latitude, latlng.longitude)),
+                    onMapReady: () =>
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (mounted) _onReady();
+                        }),
+                    onTap: (tap, latlng) => controller.setDroppedPin(
+                      GeoPoint(latlng.latitude, latlng.longitude),
+                    ),
                     onPositionChanged: (camera, gesture) {
                       _debounce?.cancel();
-                      _debounce = Timer(const Duration(milliseconds: 180), _reload);
+                      _debounce = Timer(
+                        const Duration(milliseconds: 180),
+                        _reload,
+                      );
                     },
                   ),
                   children: [
                     tiles(),
                     if (style.labelsUrl != null) tiles(labels: true),
-                    if (selected != null && selected.hasLocation && range != null)
+                    if (selected != null &&
+                        selected.hasLocation &&
+                        range != null)
                       CircleLayer(
                         circles: [
                           for (final (km, color) in [
@@ -383,7 +367,10 @@ class _MapPageState extends State<MapPage> {
                             (range.strongKm, AppTheme.accent),
                           ])
                             CircleMarker(
-                              point: LatLng(selected.latitude!, selected.longitude!),
+                              point: LatLng(
+                                selected.latitude!,
+                                selected.longitude!,
+                              ),
                               radius: km * 1000,
                               useRadiusInMeter: true,
                               color: color.withValues(alpha: 0.14),
@@ -421,12 +408,18 @@ class _MapPageState extends State<MapPage> {
                               child: GestureDetector(
                                 onTap: () {
                                   final next = _map.camera.zoom + 1.6;
-                                  final zoom = _map.camera.zoom < _stateZoom ? 6.6 : next;
-                                  _map.move(LatLng(b.latitude, b.longitude), zoom);
+                                  final zoom = _map.camera.zoom < _stateZoom
+                                      ? 6.6
+                                      : next;
+                                  _map.move(
+                                    LatLng(b.latitude, b.longitude),
+                                    zoom,
+                                  );
                                 },
                                 child: _CountBubble(
                                   text: formatShort(b.count),
-                                  label: '${b.name}: ${formatCount(b.count)} channels',
+                                  label:
+                                      '${b.name}: ${formatCount(b.count)} channels',
                                 ),
                               ),
                             ),
@@ -441,7 +434,10 @@ class _MapPageState extends State<MapPage> {
                           markers: [
                             for (final site in _sites)
                               Marker(
-                                point: LatLng(site.sample.latitude!, site.sample.longitude!),
+                                point: LatLng(
+                                  site.sample.latitude!,
+                                  site.sample.longitude!,
+                                ),
                                 width: 36,
                                 height: 36,
                                 child: GestureDetector(
@@ -456,7 +452,9 @@ class _MapPageState extends State<MapPage> {
                                       size: 22,
                                       color: site.mixed
                                           ? Colors.white
-                                          : serviceColor(site.sample.serviceType),
+                                          : serviceColor(
+                                              site.sample.serviceType,
+                                            ),
                                     ),
                                   ),
                                 ),
@@ -530,13 +528,21 @@ class _CountBubble extends StatelessWidget {
           borderRadius: BorderRadius.circular(17),
           border: Border.all(color: AppTheme.background, width: 1.5),
           boxShadow: const [
-            BoxShadow(color: Color(0x55000000), blurRadius: 6, offset: Offset(0, 2)),
+            BoxShadow(
+              color: Color(0x55000000),
+              blurRadius: 6,
+              offset: Offset(0, 2),
+            ),
           ],
         ),
         child: Text(
           text,
           maxLines: 1,
-          style: TextStyle(color: AppTheme.onAccent, fontSize: 12, fontWeight: FontWeight.w800),
+          style: TextStyle(
+            color: AppTheme.onAccent,
+            fontSize: 12,
+            fontWeight: FontWeight.w800,
+          ),
         ),
       ),
     );
@@ -593,7 +599,11 @@ class _SelectedChannelBar extends StatelessWidget {
                       children: [
                         Text(
                           formatFrequency(record.frequencyHz),
-                          style: AppTheme.mono(size: 15, weight: FontWeight.w700, color: AppTheme.teal),
+                          style: AppTheme.mono(
+                            size: 15,
+                            weight: FontWeight.w700,
+                            color: AppTheme.teal,
+                          ),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
@@ -611,7 +621,10 @@ class _SelectedChannelBar extends StatelessWidget {
                       rangeText,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12.5, color: AppTheme.textSecondary),
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: AppTheme.textSecondary,
+                      ),
                     ),
                     if (RepeaterInfo.isRepeater(record))
                       Padding(
@@ -622,12 +635,17 @@ class _SelectedChannelBar extends StatelessWidget {
                               RepeaterInfo.offsetLabel(record) == 'Simplex'
                                   ? 'Simplex'
                                   : 'Offset ${RepeaterInfo.offsetLabel(record)}',
-                            RepeaterTones.of(record).cardLabel ?? 'No PL tone listed',
+                            RepeaterTones.of(record).cardLabel ??
+                                'No PL tone listed',
                           ].join(' · '),
                           key: const ValueKey('map-repeater-tones'),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: AppTheme.mono(size: 12.5, weight: FontWeight.w600, color: AppTheme.textPrimary),
+                          style: AppTheme.mono(
+                            size: 12.5,
+                            weight: FontWeight.w600,
+                            color: AppTheme.textPrimary,
+                          ),
                         ),
                       ),
                   ],

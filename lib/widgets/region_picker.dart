@@ -25,18 +25,7 @@ class RegionPicker extends StatelessWidget {
             label: state?.name ?? 'All states',
             active: state != null,
             onTap: () async {
-              final picked = await _pick(
-                context,
-                title: 'State',
-                allLabel: 'All states',
-                items: [
-                  for (final s in controller.services.states)
-                    (id: s.code, title: s.name, count: s.recordCount),
-                ],
-              );
-              if (picked == null) return;
-              controller.setRegion(stateCode: picked.isEmpty ? null : picked);
-              onChanged?.call();
+              if (await pickStateRegion(context, controller)) onChanged?.call();
             },
           ),
         ),
@@ -47,49 +36,79 @@ class RegionPicker extends StatelessWidget {
             label: county?.name ?? 'All counties',
             active: county != null,
             onTap: () async {
-              final List<CountyRef> counties = state == null
-                  ? controller.services.counties
-                  : controller.services.index.countiesByState[state.code]!;
-              final picked = await _pick(
-                context,
-                title: 'County',
-                allLabel: 'All counties',
-                items: [
-                  for (final c in counties)
-                    (
-                      id: c.countyFips,
-                      title: state == null ? '${c.name}, ${c.stateCode}' : c.name,
-                      count: c.recordCount,
-                    ),
-                ],
-              );
-              if (picked == null) return;
-              controller.setRegion(
-                stateCode: picked.isEmpty ? state?.code : controller.stateOfCounty(picked),
-                countyFips: picked.isEmpty ? null : picked,
-              );
-              onChanged?.call();
+              if (await pickCountyRegion(context, controller)) {
+                onChanged?.call();
+              }
             },
           ),
         ),
       ],
     );
   }
+}
 
-  /// Returns the chosen id, an empty string for "all", or null if dismissed.
-  Future<String?> _pick(
-    BuildContext context, {
-    required String title,
-    required String allLabel,
-    required List<({String id, String title, int count})> items,
-  }) {
-    return showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppTheme.surface,
-      builder: (_) => _PickSheet(title: title, allLabel: allLabel, items: items),
-    );
-  }
+/// Returns the chosen id, an empty string for "all", or null if dismissed.
+Future<String?> _pick(
+  BuildContext context, {
+  required String title,
+  required String allLabel,
+  required List<({String id, String title, int count})> items,
+}) {
+  return showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: AppTheme.surface,
+    builder: (_) => _PickSheet(title: title, allLabel: allLabel, items: items),
+  );
+}
+
+/// Opens the searchable state list and applies the choice (clearing the county).
+Future<bool> pickStateRegion(
+  BuildContext context,
+  AppController controller,
+) async {
+  final picked = await _pick(
+    context,
+    title: 'State',
+    allLabel: 'All states',
+    items: [
+      for (final s in controller.services.states)
+        (id: s.code, title: s.name, count: s.recordCount),
+    ],
+  );
+  if (picked == null) return false;
+  controller.setRegion(stateCode: picked.isEmpty ? null : picked);
+  return true;
+}
+
+/// Opens the searchable county list (scoped to the chosen state) and applies it.
+Future<bool> pickCountyRegion(
+  BuildContext context,
+  AppController controller,
+) async {
+  final state = controller.selectedState;
+  final List<CountyRef> counties = state == null
+      ? controller.services.counties
+      : controller.services.index.countiesByState[state.code]!;
+  final picked = await _pick(
+    context,
+    title: 'County',
+    allLabel: 'All counties',
+    items: [
+      for (final c in counties)
+        (
+          id: c.countyFips,
+          title: state == null ? '${c.name}, ${c.stateCode}' : c.name,
+          count: c.recordCount,
+        ),
+    ],
+  );
+  if (picked == null) return false;
+  controller.setRegion(
+    stateCode: picked.isEmpty ? state?.code : controller.stateOfCounty(picked),
+    countyFips: picked.isEmpty ? null : picked,
+  );
+  return true;
 }
 
 class _PickButton extends StatelessWidget {
@@ -119,12 +138,18 @@ class _PickButton extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: radius,
             border: Border.all(
-              color: active ? AppTheme.teal.withValues(alpha: 0.55) : AppTheme.hairline,
+              color: active
+                  ? AppTheme.teal.withValues(alpha: 0.55)
+                  : AppTheme.hairline,
             ),
           ),
           child: Row(
             children: [
-              Icon(icon, size: 17, color: active ? AppTheme.teal : AppTheme.textSecondary),
+              Icon(
+                icon,
+                size: 17,
+                color: active ? AppTheme.teal : AppTheme.textSecondary,
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -133,11 +158,17 @@ class _PickButton extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-                    color: active ? AppTheme.textPrimary : AppTheme.textSecondary,
+                    color: active
+                        ? AppTheme.textPrimary
+                        : AppTheme.textSecondary,
                   ),
                 ),
               ),
-              Icon(Icons.expand_more_rounded, size: 20, color: AppTheme.textSecondary),
+              Icon(
+                Icons.expand_more_rounded,
+                size: 20,
+                color: AppTheme.textSecondary,
+              ),
             ],
           ),
         ),
@@ -147,7 +178,11 @@ class _PickButton extends StatelessWidget {
 }
 
 class _PickSheet extends StatefulWidget {
-  const _PickSheet({required this.title, required this.allLabel, required this.items});
+  const _PickSheet({
+    required this.title,
+    required this.allLabel,
+    required this.items,
+  });
   final String title;
   final String allLabel;
   final List<({String id, String title, int count})> items;
@@ -194,7 +229,10 @@ class _PickSheetState extends State<_PickSheet> {
                   ),
                   Text(
                     '${formatCount(widget.items.length)} ${widget.title.toLowerCase() == 'state' ? 'states' : 'counties'}',
-                    style: TextStyle(color: AppTheme.textSecondary, fontSize: 12.5),
+                    style: TextStyle(
+                      color: AppTheme.textSecondary,
+                      fontSize: 12.5,
+                    ),
                   ),
                 ],
               ),
@@ -223,8 +261,16 @@ class _PickSheetState extends State<_PickSheet> {
                       itemBuilder: (context, i) {
                         if (i == 0) {
                           return ListTile(
-                            leading: Icon(Icons.public_rounded, color: AppTheme.teal),
-                            title: Text(widget.allLabel, style: const TextStyle(fontWeight: FontWeight.w600)),
+                            leading: Icon(
+                              Icons.public_rounded,
+                              color: AppTheme.teal,
+                            ),
+                            title: Text(
+                              widget.allLabel,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                             onTap: () => Navigator.pop(context, ''),
                           );
                         }
@@ -232,14 +278,21 @@ class _PickSheetState extends State<_PickSheet> {
                         return ListTile(
                           title: Text(item.title),
                           trailing: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
                             decoration: BoxDecoration(
                               color: AppTheme.hairline,
                               borderRadius: BorderRadius.circular(99),
                             ),
                             child: Text(
                               formatCount(item.count),
-                              style: AppTheme.mono(size: 11.5, weight: FontWeight.w500, color: AppTheme.textSecondary),
+                              style: AppTheme.mono(
+                                size: 11.5,
+                                weight: FontWeight.w500,
+                                color: AppTheme.textSecondary,
+                              ),
                             ),
                           ),
                           onTap: () => Navigator.pop(context, item.id),

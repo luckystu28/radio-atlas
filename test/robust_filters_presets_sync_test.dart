@@ -1,4 +1,3 @@
-
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:io';
@@ -33,11 +32,16 @@ void main() {
   SharedPreferences.setMockInitialValues({});
 
   setUp(() {
-    TestWidgetsFlutterBinding.instance.platformDispatcher.accessibilityFeaturesTestValue =
-        const FakeAccessibilityFeatures(disableAnimations: true);
+    TestWidgetsFlutterBinding
+        .instance
+        .platformDispatcher
+        .accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+      disableAnimations: true,
+    );
   });
   tearDown(() {
-    TestWidgetsFlutterBinding.instance.platformDispatcher.clearAccessibilityFeaturesTestValue();
+    TestWidgetsFlutterBinding.instance.platformDispatcher
+        .clearAccessibilityFeaturesTestValue();
     AppTheme.apply(AtlasThemeSpec.sunset.dark!);
   });
 
@@ -55,7 +59,10 @@ void main() {
     });
 
     test('toFtsMatch strips commas safely', () {
-      expect(CityQueryParser.toFtsMatch('Lancaster, PA'), contains('Lancaster'));
+      expect(
+        CityQueryParser.toFtsMatch('Lancaster, PA'),
+        contains('Lancaster'),
+      );
       expect(CityQueryParser.toFtsMatch('Lancaster, PA'), isNot(contains(',')));
     });
   });
@@ -114,26 +121,39 @@ void main() {
     });
 
     test('"Lancaster" finds PA city/county channels offline', () {
-      final page = db.query(const FrequencyQuery(text: 'Lancaster', limit: 200));
+      final page = db.query(
+        const FrequencyQuery(text: 'Lancaster', limit: 200),
+      );
       expect(page.total, greaterThan(0));
       expect(
-        page.items.any((r) =>
-            (r.city ?? '').toLowerCase() == 'lancaster' ||
-            r.countyName.toLowerCase().contains('lancaster')),
+        page.items.any(
+          (r) =>
+              (r.city ?? '').toLowerCase() == 'lancaster' ||
+              r.countyName.toLowerCase().contains('lancaster'),
+        ),
         isTrue,
       );
     });
 
     test('"Lancaster, PA" scopes to Pennsylvania', () {
       final page = db.query(
-        const FrequencyQuery(text: 'Lancaster, PA', limit: 200, includeNationwide: false),
+        const FrequencyQuery(
+          text: 'Lancaster, PA',
+          limit: 200,
+          includeNationwide: false,
+        ),
       );
       expect(page.total, greaterThan(0));
-      expect(page.items.every((r) => r.stateCode == 'PA' || r.stateCode == 'US'), isTrue);
       expect(
-        page.items.any((r) =>
-            (r.city ?? '').toLowerCase() == 'lancaster' ||
-            r.countyName.toLowerCase().contains('lancaster')),
+        page.items.every((r) => r.stateCode == 'PA' || r.stateCode == 'US'),
+        isTrue,
+      );
+      expect(
+        page.items.any(
+          (r) =>
+              (r.city ?? '').toLowerCase() == 'lancaster' ||
+              r.countyName.toLowerCase().contains('lancaster'),
+        ),
         isTrue,
       );
       // Should include at least one repeater in Lancaster, PA
@@ -182,34 +202,72 @@ void main() {
 
     test('Frequency range min/max + quick bands', () {
       final vhf = db.count(
-        FrequencyQuery(minHz: FrequencyBandPreset.vhf.minHz, maxHz: FrequencyBandPreset.vhf.maxHz),
+        FrequencyQuery(
+          minHz: FrequencyBandPreset.vhf.minHz,
+          maxHz: FrequencyBandPreset.vhf.maxHz,
+        ),
       );
       final uhf = db.count(
-        FrequencyQuery(minHz: FrequencyBandPreset.uhf.minHz, maxHz: FrequencyBandPreset.uhf.maxHz),
+        FrequencyQuery(
+          minHz: FrequencyBandPreset.uhf.minHz,
+          maxHz: FrequencyBandPreset.uhf.maxHz,
+        ),
       );
       expect(vhf, greaterThan(0));
       expect(uhf, greaterThan(0));
     });
 
-        test('Hardware profiles match realistic catalog scopes', () {
-      final gmrsHw = db.count(const FrequencyQuery(hardwareProfile: HardwareProfile.gmrsFrs));
+    test('Hardware profiles match realistic catalog scopes', () {
+      final gmrsHw = db.count(
+        const FrequencyQuery(hardwareProfile: HardwareProfile.gmrsFrs),
+      );
       final gmrsSvc = db.count(const FrequencyQuery(serviceType: 'GMRS/FRS'));
       expect(gmrsHw, gmrsSvc);
       expect(gmrsHw, inInclusiveRange(20, 40));
-      final marineHw = db.count(const FrequencyQuery(hardwareProfile: HardwareProfile.marineVhf));
+      final marineHw = db.count(
+        const FrequencyQuery(hardwareProfile: HardwareProfile.marineVhf),
+      );
       final marineSvc = db.count(const FrequencyQuery(serviceType: 'Marine'));
       expect(marineHw, marineSvc);
       expect(marineHw, greaterThan(50));
       expect(marineHw, lessThan(5000));
-      expect(db.count(const FrequencyQuery(hardwareProfile: HardwareProfile.analogFmHandheld)), greaterThan(100));
-      expect(db.count(const FrequencyQuery(hardwareProfile: HardwareProfile.digitalP25Scanner)), greaterThan(100));
-      expect(db.count(const FrequencyQuery(hardwareProfile: HardwareProfile.airbandAm)), greaterThan(10));
+      expect(
+        db.count(
+          const FrequencyQuery(
+            hardwareProfile: HardwareProfile.analogFmHandheld,
+          ),
+        ),
+        greaterThan(100),
+      );
+      expect(
+        db.count(
+          const FrequencyQuery(
+            hardwareProfile: HardwareProfile.digitalP25Scanner,
+          ),
+        ),
+        greaterThan(100),
+      );
+      expect(
+        db.count(
+          const FrequencyQuery(hardwareProfile: HardwareProfile.airbandAm),
+        ),
+        greaterThan(10),
+      );
     });
 
-test('Signal modes', () {
-      expect(db.count(const FrequencyQuery(signalMode: SignalModeFilter.fm)), greaterThan(0));
-      expect(db.count(const FrequencyQuery(signalMode: SignalModeFilter.p25)), greaterThan(0));
-      expect(db.count(const FrequencyQuery(signalMode: SignalModeFilter.dmr)), greaterThan(0));
+    test('Signal modes', () {
+      expect(
+        db.count(const FrequencyQuery(signalMode: SignalModeFilter.fm)),
+        greaterThan(0),
+      );
+      expect(
+        db.count(const FrequencyQuery(signalMode: SignalModeFilter.p25)),
+        greaterThan(0),
+      );
+      expect(
+        db.count(const FrequencyQuery(signalMode: SignalModeFilter.dmr)),
+        greaterThan(0),
+      );
     });
   });
 
@@ -281,7 +339,9 @@ test('Signal modes', () {
       final db = AppDatabase.memory();
       addTearDown(db.close);
       db.setMeta(CatalogSeeder.versionKey, '2026.12.20');
-      final client = MockClient((request) async => http.Response('missing', 404));
+      final client = MockClient(
+        (request) async => http.Response('missing', 404),
+      );
       final service = CatalogUpdateService(
         db: db,
         networkGate: NetworkGate(),
@@ -327,15 +387,22 @@ test('Signal modes', () {
 
   group('widgets: Presets tab + filter bar', () {
     testWidgets('Presets is a top-level nav tab', (tester) async {
-      final root = Directory.systemTemp.createTempSync('radio_atlas_presets_tab');
+      final root = Directory.systemTemp.createTempSync(
+        'radio_atlas_presets_tab',
+      );
       addTearDown(() {
         if (root.existsSync()) root.deleteSync(recursive: true);
       });
       final db = AppDatabase.memory();
-      final controller = AppController(await realServices(db, root, states: ['DE']));
+      final controller = AppController(
+        await realServices(db, root, states: ['DE']),
+      );
       await controller.init();
       await tester.pumpWidget(
-        ChangeNotifierProvider.value(value: controller, child: const RadioAtlasApp()),
+        ChangeNotifierProvider.value(
+          value: controller,
+          child: const RadioAtlasApp(),
+        ),
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
@@ -350,12 +417,16 @@ test('Signal modes', () {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 80));
       expect(find.text('Radio Presets'), findsOneWidget);
-      expect(find.byType(DropdownButtonFormField<PresetSourceKind>), findsWidgets);
+      expect(
+        find.byType(DropdownButtonFormField<PresetSourceKind>),
+        findsWidgets,
+      );
       db.close();
     });
 
-    
-    testWidgets('dropdown filter bar replaces pills; badge + Reset work', (tester) async {
+    testWidgets('dropdown filter bar replaces pills; badge + Reset work', (
+      tester,
+    ) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(412, 900);
       addTearDown(tester.view.reset);
@@ -364,20 +435,49 @@ test('Signal modes', () {
         if (root.existsSync()) root.deleteSync(recursive: true);
       });
       final db = AppDatabase.memory();
-      final controller = AppController(await realServices(db, root, states: ['DE', 'PA']));
+      final controller = AppController(
+        await realServices(db, root, states: ['DE', 'PA']),
+      );
       await controller.init();
       await tester.pumpWidget(
-        ChangeNotifierProvider.value(value: controller, child: const RadioAtlasApp()),
+        ChangeNotifierProvider.value(
+          value: controller,
+          child: const RadioAtlasApp(),
+        ),
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
 
       expect(find.byKey(const ValueKey('atlas-filter-bar')), findsOneWidget);
+      expect(find.byKey(const ValueKey('filters-button')), findsOneWidget);
+      // The individual controls moved into the Filters sheet.
+      expect(find.byKey(const ValueKey('filter-service')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('filters-button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('filters-sheet')), findsOneWidget);
       expect(find.byKey(const ValueKey('filter-service')), findsOneWidget);
-      expect(find.byKey(const ValueKey('filter-repeaters-menu')), findsOneWidget);
-      expect(find.byKey(const ValueKey('filter-frequency-range')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('filter-repeaters-menu')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('band-vhf')), findsOneWidget);
+      expect(find.byKey(const ValueKey('filter-min-mhz')), findsOneWidget);
+      final sheetScroll = find
+          .descendant(
+            of: find.byKey(const ValueKey('filters-sheet')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('filter-signal-mode')),
+        200,
+        scrollable: sheetScroll,
+      );
+      await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('filter-hardware')), findsOneWidget);
       expect(find.byKey(const ValueKey('filter-signal-mode')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('filters-done')));
+      await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('filter-count-badge')), findsNothing);
 
       // Drive filters via shared controller (Explore/Map sync) and verify badge/Reset UI.
@@ -412,20 +512,25 @@ test('Signal modes', () {
         if (root.existsSync()) root.deleteSync(recursive: true);
       });
       final db = AppDatabase.memory();
-      final controller = AppController(await realServices(db, root, states: ['DE']));
+      final controller = AppController(
+        await realServices(db, root, states: ['DE']),
+      );
       await controller.init();
       await tester.pumpWidget(
-        ChangeNotifierProvider.value(value: controller, child: const RadioAtlasApp()),
-      );
-      await tester.pump();
-      expect(find.byKey(const ValueKey('filter-frequency-range')), findsOneWidget);
-      controller.updateFilter(
-        controller.filter.copyWith(
-          minHz: FrequencyBandPreset.vhf.minHz,
-          maxHz: FrequencyBandPreset.vhf.maxHz,
-          clearBand: true,
+        ChangeNotifierProvider.value(
+          value: controller,
+          child: const RadioAtlasApp(),
         ),
       );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('filters-button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('band-vhf')), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const ValueKey('band-vhf')));
+      await tester.tap(find.byKey(const ValueKey('band-vhf')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('filters-done')));
+      await tester.pumpAndSettle();
       await tester.pump();
       expect(controller.filter.minHz, FrequencyBandPreset.vhf.minHz);
       expect(controller.filter.maxHz, FrequencyBandPreset.vhf.maxHz);
@@ -448,14 +553,20 @@ test('Signal modes', () {
           tester.view.physicalSize = const Size(412, 900);
           addTearDown(tester.view.reset);
           AppTheme.apply(palette);
-          final root = Directory.systemTemp.createTempSync('radio_atlas_fbar_c');
+          final root = Directory.systemTemp.createTempSync(
+            'radio_atlas_fbar_c',
+          );
           addTearDown(() {
             if (root.existsSync()) root.deleteSync(recursive: true);
           });
           final db = AppDatabase.memory();
           addTearDown(db.close);
-          final controller = AppController(await realServices(db, root, states: ['DE']));
+          final controller = AppController(
+            await realServices(db, root, states: ['DE']),
+          );
           await controller.init();
+          // init() applies the saved (default dark) palette; restore the one under test.
+          AppTheme.apply(palette);
           controller.updateFilter(
             controller.filter.copyWith(
               repeatersOnly: true,
@@ -478,7 +589,9 @@ test('Signal modes', () {
           );
           await tester.pump();
           final image = await tester.runAsync(
-            () => tester.renderObject<RenderRepaintBoundary>(find.byKey(shot)).toImage(),
+            () => tester
+                .renderObject<RenderRepaintBoundary>(find.byKey(shot))
+                .toImage(),
           );
           final data = (await tester.runAsync(
             () => image!.toByteData(format: ui.ImageByteFormat.rawRgba),
@@ -490,7 +603,11 @@ test('Signal modes', () {
             final rect = tester.getRect(finder.first);
             final counts = <int, int>{};
             final pixels = <Color>[];
-            for (var y = rect.top.ceil() + 1; y < rect.bottom.floor() - 1; y++) {
+            for (
+              var y = rect.top.ceil() + 1;
+              y < rect.bottom.floor() - 1;
+              y++
+            ) {
               for (var x = rect.left.ceil(); x < rect.right.floor(); x++) {
                 if (x < 0 || y < 0 || x >= w) continue;
                 final i = (y * w + x) * 4;
@@ -505,7 +622,9 @@ test('Signal modes', () {
               }
             }
             if (pixels.isEmpty) continue;
-            final bgValue = counts.entries.reduce((a, b) => a.value >= b.value ? a : b).key;
+            final bgValue = counts.entries
+                .reduce((a, b) => a.value >= b.value ? a : b)
+                .key;
             final bg = Color(bgValue);
             var best = 1.0;
             for (final c in pixels) {
@@ -522,8 +641,11 @@ test('Signal modes', () {
 double _relLum(Color c) {
   double lin(int v) {
     final s = v / 255.0;
-    return s <= 0.04045 ? s / 12.92 : math.pow((s + 0.055) / 1.055, 2.4).toDouble();
+    return s <= 0.04045
+        ? s / 12.92
+        : math.pow((s + 0.055) / 1.055, 2.4).toDouble();
   }
+
   return 0.2126 * lin((c.r * 255.0).round().clamp(0, 255)) +
       0.7152 * lin((c.g * 255.0).round().clamp(0, 255)) +
       0.0722 * lin((c.b * 255.0).round().clamp(0, 255));
@@ -536,5 +658,3 @@ double _contrast(Color a, Color b) {
   final dark = l1 > l2 ? l2 : l1;
   return (bright + 0.05) / (dark + 0.05);
 }
-
-
