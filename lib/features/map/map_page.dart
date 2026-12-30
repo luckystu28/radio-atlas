@@ -590,8 +590,14 @@ class _SelectedChannelBar extends StatelessWidget {
           decoration: BoxDecoration(
             border: Border(top: BorderSide(color: AppTheme.hairline)),
           ),
-          padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
+          padding: const EdgeInsets.fromLTRB(
+            AppTheme.pageInset,
+            10,
+            AppTheme.pageInset,
+            10,
+          ),
           child: Row(
+            key: const ValueKey('map-selected-channel-content'),
             children: [
               Container(
                 width: 4,

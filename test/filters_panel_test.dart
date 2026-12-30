@@ -469,6 +469,91 @@ void main() {
     }
   });
 
+  group('Explore card spacing and Map selected channel', () {
+    for (final width in [320.0, 360.0, 412.0]) {
+      testWidgets(
+        'card gaps and selected channel edges at ${width.toInt()}px',
+        (tester) async {
+          tester.view.devicePixelRatio = 1;
+          tester.view.physicalSize = Size(width, 892);
+          addTearDown(tester.view.reset);
+          final controller = await pumpApp(tester);
+
+          Rect rect(Finder f) {
+            final box = f.evaluate().single.renderObject! as RenderBox;
+            return box.localToGlobal(Offset.zero) & box.size;
+          }
+
+          Finder on(Type page, Finder f) =>
+              find.descendant(of: find.byType(page), matching: f);
+          Rect exploreKey(String k) =>
+              rect(on(ExplorePage, find.byKey(ValueKey(k))));
+          Rect cardAt(int i) => rect(
+            find
+                .descendant(
+                  of: on(ExplorePage, find.byType(FrequencyTile)).at(i),
+                  matching: find.byType(Material),
+                )
+                .first,
+          );
+
+          for (final active in [false, true]) {
+            resetAllFilters(controller, includeMapControls: true);
+            if (active) activateSeveralFilters(controller);
+            await settle(tester, 4);
+            final why = '${width.toInt()}px, active $active';
+            final first = cardAt(0);
+            final second = cardAt(1);
+            final count = exploreKey('explore-count');
+
+            expect(
+              first.top - count.bottom,
+              closeTo(12, 0.01),
+              reason: '$why count to first card',
+            );
+            if (active) {
+              final chips = exploreKey('active-filter-chips');
+              expect(
+                count.top - chips.bottom,
+                closeTo(12, 0.01),
+                reason: '$why chips to count',
+              );
+              expect(
+                first.top - chips.bottom,
+                closeTo(12 + count.height + 12, 0.01),
+                reason: '$why chips to first card',
+              );
+            }
+            // Each card still has 5px below and above: 10px between cards.
+            expect(
+              second.top - first.bottom,
+              closeTo(10, 0.01),
+              reason: '$why between cards',
+            );
+            expect(tester.takeException(), isNull, reason: why);
+          }
+
+          resetAllFilters(controller, includeMapControls: true);
+          final record = controller.page.first;
+          await tester.tap(find.text('Map').hitTestable());
+          await settle(tester);
+          controller.select(record);
+          await settle(tester);
+
+          final selected = rect(
+            find.byKey(const ValueKey('map-selected-channel-content')),
+          );
+          final bar = rect(
+            on(MapPage, find.byKey(const ValueKey('atlas-filter-bar'))),
+          );
+          expect(selected.left, closeTo(bar.left, 0.01));
+          expect(selected.right, closeTo(bar.right, 0.01));
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  });
+
   group('Filters sheet', () {
     testWidgets('open, change filters live, Reset all, Done', (tester) async {
       tester.view.devicePixelRatio = 1;

@@ -76,7 +76,7 @@ class _ExplorePageState extends State<ExplorePage> {
               AppTheme.pageInset,
               AppTheme.sectionGap,
               AppTheme.pageInset,
-              6,
+              0,
             ),
             child: Row(
               key: ValueKey('explore-count'),
@@ -130,7 +130,10 @@ class _ExplorePageState extends State<ExplorePage> {
                   )
                 : ListView.builder(
                     controller: _scroll,
-                    padding: const EdgeInsets.only(top: 2, bottom: 16),
+                    padding: const EdgeInsets.only(
+                      top: AppTheme.sectionGap - FrequencyTile.verticalPadding,
+                      bottom: 16,
+                    ),
                     itemCount: controller.page.length,
                     itemBuilder: (context, index) {
                       final record = controller.page[index];
@@ -254,13 +257,15 @@ class _LoadingList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListView.builder(
-      padding: const EdgeInsets.only(top: 2),
+      padding: const EdgeInsets.only(
+        top: AppTheme.sectionGap - FrequencyTile.verticalPadding,
+      ),
       itemCount: 6,
       itemBuilder: (_, i) => Container(
         height: 104,
         margin: const EdgeInsets.symmetric(
           horizontal: AppTheme.pageInset,
-          vertical: 5,
+          vertical: FrequencyTile.verticalPadding,
         ),
         decoration: BoxDecoration(
           color: AppTheme.card.withValues(alpha: 0.7 - i * 0.08),
