@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../app_controller.dart';
 import '../../core/formatters.dart';
+import '../../core/rf/repeater_info.dart';
 import '../../core/rf/propagation.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/models/frequency_record.dart';
@@ -162,13 +163,17 @@ class FrequencyDetailSheet extends StatelessWidget {
                       ),
                     ],
                   ),
+                  if (RepeaterInfo.isRepeater(live)) ...[
+                    const SectionLabel('Repeater'),
+                    _RepeaterSummary(record: live),
+                  ],
                   const SectionLabel('Channel details'),
                   _DetailCard(
                     rows: [
                       ('Input / offset', _offset(live), true),
                       (
                         'Tone / NAC / CC',
-                        [live.tone, live.dpl, live.nac, live.colorCode].whereType<String>().join(' · '),
+                        _toneText(live),
                         true
                       ),
                       ('Callsign', live.callsign ?? '—', true),
@@ -236,6 +241,19 @@ class FrequencyDetailSheet extends StatelessWidget {
         child: tag,
       );
 
+  String _toneText(FrequencyRecord live) {
+    final tones = RepeaterTones.of(live);
+    final parts = <String>[
+      if (tones.cardLabel != null) tones.cardLabel!,
+      if (live.nac != null) 'NAC ${live.nac}',
+      if (live.colorCode != null) 'CC ${live.colorCode}',
+    ];
+    if (tones.access.isNotEmpty && tones.hasTone) {
+      parts.addAll(tones.access.map((c) => c.label));
+    }
+    return parts.isEmpty ? '' : parts.join(' · ');
+  }
+
   String _offset(FrequencyRecord live) {
     if (live.inputFrequencyHz == null && live.offsetHz == null) return 'Simplex / RX only';
     final input = live.inputFrequencyHz == null ? '' : '${formatMhz(live.inputFrequencyHz!)} MHz';
@@ -249,6 +267,72 @@ class FrequencyDetailSheet extends StatelessWidget {
         ReceptionClass.fringe => 'Fringe',
         ReceptionClass.none => 'Unlikely',
       };
+}
+
+
+/// Clear repeater breakdown: output, input, offset, PL/CTCSS/DCS tones,
+/// access codes, mode, callsign, location, status and source.
+class _RepeaterSummary extends StatelessWidget {
+  const _RepeaterSummary({required this.record});
+
+  final FrequencyRecord record;
+
+  @override
+  Widget build(BuildContext context) {
+    final tones = RepeaterTones.of(record);
+    final offset = RepeaterInfo.offsetHz(record);
+    final hearham = record.source == 'HearHam';
+    final node = hearham && (record.notes ?? '').startsWith('Node');
+    String mhz(double hz) => '${formatMhz(hz)} MHz';
+    final input = record.inputFrequencyHz;
+    final rows = <(String, String, bool)>[
+      ('Output (listen)', mhz(record.frequencyHz), true),
+      (
+        'Input (transmit)',
+        input == null || (input - record.frequencyHz).abs() < 1 ? 'Simplex (same as output)' : mhz(input),
+        true
+      ),
+      (
+        'Offset',
+        offset == null || offset.abs() < 1
+            ? 'Simplex'
+            : '${offset > 0 ? '+' : '\u2212'}${(offset.abs() / 1e6).toStringAsFixed(3)} MHz',
+        true
+      ),
+      ('PL / tone (repeater transmits)', tones.encode.isEmpty ? 'None listed' : tones.describe(tones.encode), true),
+      (
+        'PL / tone (repeater listens)',
+        tones.decode.isEmpty
+            ? (tones.encode.isEmpty ? 'None listed' : 'Same as transmitted tone (not listed separately)')
+            : tones.describe(tones.decode),
+        true
+      ),
+      if (tones.access.isNotEmpty || record.colorCode != null || record.nac != null)
+        (
+          'Access code',
+          [
+            ...tones.access.map((c) => c.label),
+            if (record.colorCode != null) 'CC ${record.colorCode}',
+            if (record.nac != null) 'NAC ${record.nac}',
+          ].join(' · '),
+          true
+        ),
+      ('Mode', record.mode, true),
+      ('Callsign', record.callsign ?? '—', true),
+      (
+        'Location',
+        [
+          if (record.city != null && record.city!.isNotEmpty) record.city!,
+          record.placeName,
+        ].join(' · '),
+        false
+      ),
+      ('Type', node ? 'Node / simplex' : 'Repeater', false),
+      if (hearham) ('Status', 'Operational (HearHam lists operational repeaters only)', false),
+      ('Source', hearham ? 'HearHam.com repeater directory' : (record.source ?? '—'), false),
+    ];
+    return _DetailCard(rows: rows);
+  }
 }
 
 class _DetailCard extends StatelessWidget {

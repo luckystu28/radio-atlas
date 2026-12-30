@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/formatters.dart';
+import '../core/rf/repeater_info.dart';
 import '../core/theme/app_theme.dart';
 import '../data/models/frequency_record.dart';
 import 'ui_kit.dart';
@@ -27,6 +28,9 @@ class FrequencyTile extends StatelessWidget {
     final licensee = record.licensee;
     final showLicensee = licensee != null && licensee != record.displayName;
     final radius = BorderRadius.circular(AppTheme.radiusMd);
+    final isRepeater = RepeaterInfo.isRepeater(record);
+    final offset = isRepeater ? RepeaterInfo.offsetLabel(record) : null;
+    final tone = isRepeater ? RepeaterTones.of(record).cardLabel : null;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
@@ -138,7 +142,18 @@ class FrequencyTile extends StatelessWidget {
                                     ],
                                   ),
                                 ),
-                              if (record.tone != null)
+                              if (isRepeater) ...[
+                                if (offset != null)
+                                  _MetaPill(
+                                    key: const ValueKey('repeater-offset'),
+                                    text: offset == 'Simplex' ? 'Simplex' : 'Offset $offset',
+                                  ),
+                                _MetaPill(
+                                  key: const ValueKey('repeater-tone'),
+                                  text: tone ?? 'No PL tone listed',
+                                  muted: tone == null,
+                                ),
+                              ] else if (record.tone != null)
                                 Text(
                                   record.tone!,
                                   style: AppTheme.mono(size: 11, weight: FontWeight.w500, color: AppTheme.textSecondary),
@@ -171,6 +186,35 @@ class FrequencyTile extends StatelessWidget {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Small outlined label for repeater offset and PL tone. Uses the primary text
+/// colour so it stays at WCAG AA contrast on every theme.
+class _MetaPill extends StatelessWidget {
+  const _MetaPill({super.key, required this.text, this.muted = false});
+
+  final String text;
+  final bool muted;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: AppTheme.hairline,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: AppTheme.hairline),
+      ),
+      child: Text(
+        text,
+        style: AppTheme.mono(
+          size: 11.5,
+          weight: muted ? FontWeight.w500 : FontWeight.w600,
+          color: muted ? AppTheme.textSecondary : AppTheme.textPrimary,
         ),
       ),
     );

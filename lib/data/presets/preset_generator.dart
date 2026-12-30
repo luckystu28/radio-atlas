@@ -4,10 +4,21 @@ import '../../core/csv.dart';
 import '../../core/formatters.dart';
 import '../../core/geo/geo_math.dart';
 import '../../core/rf/propagation.dart';
+import '../../core/rf/repeater_info.dart';
 import '../../core/rf/receiver_profile.dart';
 import '../models/frequency_record.dart';
 import 'preset_models.dart';
 import 'tone_mapping.dart';
+
+/// Readable tone text for exports that show the stored tone, when the stored
+/// value uses the encode/decode format. Null for plain legacy values.
+String? structuredToneLabel(FrequencyRecord record) {
+  final raw = record.tone ?? '';
+  if (!raw.contains('|') && !raw.contains(';') && !raw.startsWith('CC ') && !raw.startsWith('NAC ') && !raw.startsWith('RAN ')) {
+    return null;
+  }
+  return RepeaterTones.of(record).cardLabel;
+}
 
 class PresetGenerator {
   static const chirpHeader = [
@@ -235,19 +246,36 @@ class PresetGenerator {
       final channel = options.startChannel + i;
       final duplex = _duplex(record);
       final offsetMhz = _offsetMhz(record);
-      final ctcss = ToneMapping.parseCtcss(record.tone);
-      final dtcs = ToneMapping.parseDtcs(record.dpl ?? record.tone);
+      final tones = RepeaterTones.of(record);
+      final structured = (record.tone ?? '').contains('|') || (record.tone ?? '').contains(';');
+      // Uplink tone (what the radio transmits) is the repeater's decode tone
+      // when HearHam lists one; the downlink tone is what the repeater transmits.
+      final up = tones.uplinkTone;
+      final down = tones.downlinkTone;
+      final ctcss = structured
+          ? (up?.kind == 'ctcss' ? double.parse(up!.value) : null)
+          : ToneMapping.parseCtcss(record.tone);
+      final downCtcss = structured && down?.kind == 'ctcss' ? double.parse(down!.value) : ctcss;
+      final dtcs = structured
+          ? (up?.kind == 'dcs' ? int.parse(up!.value) : null)
+          : ToneMapping.parseDtcs(record.dpl ?? record.tone);
+      final downDtcs = structured && down?.kind == 'dcs' ? int.parse(down!.value) : dtcs;
       var toneMode = '';
       var rtone = 88.5;
       var ctone = 88.5;
       var dtcsCode = 23;
-      if (dtcs != null) {
+      if (dtcs != null && (downDtcs != null || !structured)) {
         toneMode = 'DTCS';
         dtcsCode = dtcs;
       } else if (ctcss != null) {
         toneMode = record.inputFrequencyHz != null ? 'Tone' : 'TSQL';
         rtone = ctcss;
-        ctone = ctcss;
+        ctone = downCtcss ?? ctcss;
+      } else if (structured && downCtcss != null) {
+        // Repeater sends a CTCSS tone but expects none: listen for it only.
+        toneMode = 'TSQL';
+        rtone = downCtcss;
+        ctone = downCtcss;
       }
       final mode = ToneMapping.chirpMode(record.mode, record.frequencyHz);
       final name = _name(record, options.nameLength);
@@ -262,7 +290,7 @@ class PresetGenerator {
         ctone.toStringAsFixed(1),
         dtcsCode.toString().padLeft(3, '0'),
         'NN',
-        dtcsCode.toString().padLeft(3, '0'),
+        (downDtcs ?? dtcsCode).toString().padLeft(3, '0'),
         'Tone->Tone',
         mode,
         ToneMapping.tuningStepKhz(record.frequencyHz).toStringAsFixed(2),
@@ -312,7 +340,7 @@ class PresetGenerator {
         name,
         record.frequencyMhz.toStringAsFixed(6),
         modulation,
-        record.tone ?? record.dpl ?? record.nac ?? 'Search',
+        structuredToneLabel(record) ?? record.tone ?? record.dpl ?? record.nac ?? 'Search',
         record.serviceType,
         '2',
         'Off',

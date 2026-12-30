@@ -11,7 +11,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue.svg" alt="GPL-3.0 license"></a>
 </p>
 
-Radio Atlas helps scanner listeners, amateur radio operators, and SDR users find what's on the air in any US state or county. It runs on Android and iOS and comes with **947,531 channels** covering **all 50 states, the District of Columbia, and 3,143 counties**. Search frequencies, view transmitters on a map, keep channels available offline, and export them to your radio.
+Radio Atlas helps scanner listeners, amateur radio operators, and SDR users find what's on the air in any US state or county. It runs on Android and iOS and comes with **947,536 channels** covering **all 50 states, the District of Columbia, and 3,143 counties**. Search frequencies, view transmitters on a map, keep channels available offline, and export them to your radio.
 
 <p align="center">
   <img src="docs/screenshots/explore.png" alt="Explore frequencies in Pennsylvania" width="23%">

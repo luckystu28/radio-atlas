@@ -95,6 +95,91 @@ def row(fips, hz, service, source, mode, call="", name="", city="", lat=None, lo
             None if haat is None else int(round(haat)), int(inp) if inp else None, tone, clean(notes, 90))
 
 
+# --- HearHam access tones (CTCSS / DCS / colour code / NAC / RAN) -----------------
+CTCSS = [67.0, 69.3, 71.9, 74.4, 77.0, 79.7, 82.5, 85.4, 88.5, 91.5, 94.8, 97.4,
+    100.0, 103.5, 107.2, 110.9, 114.8, 118.8, 123.0, 127.3, 131.8, 136.5, 141.3,
+    146.2, 151.4, 156.7, 159.8, 162.2, 165.5, 167.9, 171.3, 173.8, 177.3, 179.9,
+    183.5, 186.2, 189.9, 192.8, 196.6, 199.5, 203.5, 206.5, 210.7, 218.1, 225.7,
+    229.1, 233.6, 241.8, 250.3, 254.1]
+
+def _ctcss(v):
+    best = min(CTCSS, key=lambda t: abs(t - v))
+    return best if abs(best - v) <= 0.15 else None
+
+def parse_access(raw):
+    """Return a list of access codes found in one HearHam encode/decode value.
+    Each item is ('ctcss', 100.0) | ('dcs', '023') | ('cc', 1) | ('nac', '293') | ('ran', 1)."""
+    s = (raw or "").replace("\xa0", " ").strip()
+    if not s:
+        return []
+    s = s.replace(",", ".")
+    found = []
+    # Digital access codes first, removed from the string so their digits aren't read as CTCSS.
+    def take(pattern, kind, conv=lambda x: x):
+        nonlocal s
+        for m in re.finditer(pattern, s, re.I):
+            found.append((kind, conv(m.group(1))))
+        s = re.sub(pattern, " ", s, flags=re.I)
+    take(r"\bNAC\s*(\d{3})\b", "nac")
+    take(r"\bCC\s*(\d{1,2})\b", "cc", int)
+    take(r"\bRAN\s*(\d{1,2})\b", "ran", int)
+    take(r"\b(?:DCS|DPL)\s*(\d{2,3})\s*N?\b", "dcs", lambda x: x.zfill(3))
+    take(r"\bD(\d{3})\b", "dcs")
+    for m in re.finditer(r"(?<![\d.])(\d{2,3}(?:\.\d+)?|\.\d+)(?![\d])", s):
+        v = float(m.group(1))
+        if v < 1 and m.group(1).startswith("."):
+            v *= 1000  # ".123" means 123.0
+        t = _ctcss(v)
+        if t is not None:
+            found.append(("ctcss", t))
+        elif 60 <= v <= 260:
+            found.append(("ctcss", round(v, 1)))  # non-standard CTCSS, kept as listed
+        elif re.fullmatch(r"0[0-7][0-7]", m.group(1)) and m.group(1) != "000" and all(c in "01234567" for c in m.group(1)):
+            found.append(("dcs", m.group(1)))  # bare octal DCS code written with a leading zero, e.g. "023"
+    # keep order, drop duplicates
+    out = []
+    for f in found:
+        if f not in out:
+            out.append(f)
+    return out
+
+def fmt(code):
+    kind, v = code
+    if kind == "ctcss": return f"{v:.1f}"
+    if kind == "dcs": return f"DPL {v}"
+    if kind == "cc": return f"CC {v}"
+    if kind == "nac": return f"NAC {v}"
+    if kind == "ran": return f"RAN {v}"
+    raise ValueError(kind)
+
+def tone_codes(codes):
+    return [c for c in codes if c[0] in ("ctcss", "dcs")]
+
+def encode_tone_field(encode_raw, decode_raw):
+    """Build the stored tone string.
+    Legacy-compatible: a single encode tone stays '100.0' / 'DPL 023'.
+    'E|D' stores encode and decode when they differ; '|D' means decode only.
+    Several codes on one side are joined with '/'. Non-tone access codes (CC, NAC, RAN) follow after ';'."""
+    enc_all, dec_all = parse_access(encode_raw), parse_access(decode_raw)
+    enc, dec = tone_codes(enc_all), tone_codes(dec_all)
+    extras = []
+    for c in enc_all + dec_all:
+        if c[0] not in ("ctcss", "dcs") and c not in extras:
+            extras.append(c)
+    left = "/".join(fmt(c) for c in enc)
+    right = "/".join(fmt(c) for c in dec)
+    if right and right != left:
+        main = f"{left}|{right}"
+    else:
+        main = left
+    if not main and extras:
+        main = ""
+    tail = "/".join(fmt(c) for c in extras)
+    if tail:
+        return f"{main};{tail}" if main else tail
+    return main
+
+
 def emission_mode(ems, hz):
     if any("A3E" in e for e in ems): return "AM"
     if any("F3E" in e or "G3E" in e for e in ems):
@@ -260,8 +345,10 @@ def ham(data, C, stats):
         fips = C.at(lat, lon, 0.05)
         if not fips or not re.match(r"^[AKNW]", r["callsign"] or ""): continue
         mode = {"DMR": "DMR", "D-STAR": "D-STAR", "DSTAR": "D-STAR", "P25": "P25", "NXDN": "NXDN", "YSF": "YSF", "YSF/FM": "FM", "P25/FM": "FM"}.get((r["mode"] or "").strip().upper(), "FM")
-        t = val(r["encode"] or ""); tone = f"{t:.1f}" if t and 60 <= t <= 260 else ""
-        m = re.search(r"D(\d{3})", r["encode"] or ""); tone = tone or (f"DPL {m[1]}" if m else "")
+        # HearHam lists the tone the repeater transmits (encode) and the tone it
+        # listens for (decode). Both are kept when they differ; DCS, colour
+        # codes, NAC and RAN values are recognised too.
+        tone = encode_tone_field(r["encode"], r["decode"])
         off = r["offset"] or 0
         note = "Node" if off == 0 else "Repeater"
         if r["group"]: note += " · " + r["group"]

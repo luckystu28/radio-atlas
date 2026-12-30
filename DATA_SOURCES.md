@@ -1,6 +1,6 @@
 # Data sources
 
-Radio Atlas 1.2.0 bundles catalog version **2026.12.20** in `assets/catalog/`, containing 947,531 frequency records. The data is filtered, normalized, assigned to counties, and compressed by [tools/catalog/build_catalog.py](tools/catalog/build_catalog.py). None of these organizations endorses Radio Atlas.
+Radio Atlas 1.2.0 bundles catalog version **2026.12.29** in `assets/catalog/`, containing 947,536 frequency records. The data is filtered, normalized, assigned to counties, and compressed by [tools/catalog/build_catalog.py](tools/catalog/build_catalog.py). None of these organizations endorses Radio Atlas.
 
 Works of the US federal government are generally in the public domain in the United States (17 U.S.C. § 105). See the linked terms of each agency below.
 
@@ -9,7 +9,7 @@ Works of the US federal government are generally in the public domain in the Uni
 | [FCC Universal Licensing System](https://www.fcc.gov/uls) | 887,183 | Active private land mobile and coastal licenses: public safety, business, aviation, and marine stations | US government work, public domain. [FCC copyright policy](https://www.fcc.gov/about-fcc/copyright) |
 | [FCC FM query](https://transition.fcc.gov/fcc-bin/fmq) and [AM query](https://transition.fcc.gov/fcc-bin/amq) | 26,141 | Licensed FM and AM broadcast stations, translators, and low-power FM | US government work, public domain. [FCC copyright policy](https://www.fcc.gov/about-fcc/copyright) |
 | [OurAirports](https://ourairports.com/data/) | 15,061 | Airport, tower, ATIS, and navigation beacon frequencies | Public domain, as stated on the [OurAirports data page](https://ourairports.com/data/) |
-| [HearHam](https://hearham.com/repeaters) | 12,444 | Operational amateur radio repeaters and nodes, including modes, offsets, and tones where available | HearHam states that its listing is "Free to use and free to use in your application" and that its JSON API can be downloaded for offline or online applications. See [HearHam repeater listing](https://hearham.com/repeaters) and [HearHam terms](https://hearham.com/terms) |
+| [HearHam](https://hearham.com/repeaters) | 12,449 | Operational amateur radio repeaters and nodes, including modes, offsets, and PL/CTCSS, DCS, colour-code and NAC tones (encode and decode) where available | HearHam states that its listing is "Free to use and free to use in your application" and that its JSON API can be downloaded for offline or online applications. See [HearHam repeater listing](https://hearham.com/repeaters) and [HearHam terms](https://hearham.com/terms) |
 | [NOAA / National Weather Service](https://www.weather.gov/nwr/) | 6,447 | NOAA Weather Radio transmitters and the counties each one serves | US government work, public domain. [NWS disclaimer](https://www.weather.gov/disclaimer) |
 | Nationwide allocations | 255 | FRS, GMRS, MURS, CB, weather, and aviation channels; public safety interoperability channels; US marine VHF channels | See the individual sources below |
 | [US Census Bureau](https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html) | — | 2021 county gazetteer and cartographic boundary files: state and county names, FIPS codes, centers, and boundaries | US government work, public domain. [USA.gov government copyright](https://www.usa.gov/government-copyright) |
