@@ -211,6 +211,117 @@ void main() {
       expect(db.query(const FrequencyQuery(limit: 1)).items, isNotEmpty);
       db.close();
     });
+    test('WAL file-backed update keeps 3 favorites + CUSTOM1 import', () async {
+      final root = Directory.systemTemp.createTempSync('ra_wal_fav');
+      addTearDown(() { if (root.existsSync()) root.deleteSync(recursive: true); });
+      final dbPath = pjoin(root.path, 'radio_atlas.sqlite');
+      AppDatabase? live = AppDatabase.openFile(dbPath);
+      expect(live.journalMode()?.toLowerCase(), 'wal');
+
+      // Seed real catalog rows, then mark local version older so an update applies.
+      await CatalogSeeder.seed(live, loadIndex(), loadStateFile, onlyStates: ['DE']);
+      live.setMeta(CatalogSeeder.versionKey, '2026.12.20');
+
+      final samples = live.query(const FrequencyQuery(limit: 10)).items;
+      expect(samples.length, greaterThanOrEqualTo(3));
+      for (var i = 0; i < 3; i++) {
+        live.setFavorite(samples[i].id!, true);
+      }
+      live.insertFrequencies([
+        FrequencyRecord(
+          frequencyHz: 462562500,
+          mode: 'FM',
+          serviceType: 'GMRS/FRS',
+          stateCode: 'DE',
+          countyName: 'Kent County',
+          countyFips: '10001',
+          callsign: 'CUSTOM1',
+          source: 'import',
+          packId: 'import-csv',
+        ),
+      ]);
+
+      // Leave recent writes in the WAL (do not checkpoint/close).
+      expect(File('$dbPath-wal').existsSync(), isTrue);
+      expect(live.count(const FrequencyQuery(favoritesOnly: true)), 3);
+      expect(live.query(const FrequencyQuery(text: 'CUSTOM1', limit: 5)).total, 1);
+
+      // Pack ships only DE+US so CatalogSeeder does not seek missing state bins.
+      final full = jsonDecode(File('assets/catalog/catalog.json').readAsStringSync())
+          as Map<String, dynamic>;
+      final states = (full['states'] as List)
+          .where((s) => (s as Map)['code'] == 'DE')
+          .toList();
+      final bumped = <String, dynamic>{
+        ...full,
+        'version': '2026.12.31',
+        'states': states,
+        'totals': {
+          'records': states.fold<int>(0, (n, s) => n + ((s as Map)['count'] as int? ?? 0)) +
+              ((full['national'] as int?) ?? 0),
+          'by_service': <String, dynamic>{},
+          'by_source': <String, dynamic>{},
+        },
+      };
+      final catalogJson = jsonEncode(bumped);
+      final deBin = base64Encode(File('assets/catalog/DE.bin').readAsBytesSync());
+      final usBin = base64Encode(File('assets/catalog/US.bin').readAsBytesSync());
+      final packBytes = utf8.encode('unused-when-inline');
+      final digest = sha256.convert(packBytes).toString();
+      final client = MockClient((request) async {
+        if (request.url.toString().contains('manifest.json')) {
+          return http.Response(
+            jsonEncode({
+              'catalog_version': '2026.12.31',
+              'pack_url':
+                  'https://github.com/luckystu28/radio-atlas/releases/download/catalog-latest/catalog-pack.zip',
+              'sha256': digest,
+              'files': {
+                'catalog.json': catalogJson,
+                'DE.bin': deBin,
+                'US.bin': usBin,
+              },
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response.bytes(Uint8List.fromList(packBytes), 200);
+      });
+
+      final result = await CatalogUpdateService(
+        db: live,
+        networkGate: NetworkGate(),
+        rootDir: root,
+        httpClient: client,
+        onDbReopened: (path) {
+          live = AppDatabase.openFile(path);
+          return live!;
+        },
+      ).checkAndApply();
+
+      expect(
+        result.outcome,
+        CatalogUpdateOutcome.updated,
+        reason: 'outcome=${result.outcome} msg=${result.message} remote=${result.remoteVersion}',
+      );
+      expect(result.remoteVersion, '2026.12.31');
+
+      // Re-open from disk to prove the on-disk DB (not just the handle) kept rows.
+      live?.close();
+      final reopened = AppDatabase.openFile(dbPath);
+      live = reopened;
+      expect(reopened.getMeta(CatalogSeeder.versionKey), '2026.12.31');
+      expect(reopened.getMeta('bulk_loading'), anyOf(isNull, '0'));
+      expect(reopened.count(const FrequencyQuery(favoritesOnly: true)), 3);
+      expect(reopened.query(const FrequencyQuery(text: 'CUSTOM1', limit: 5)).total, 1);
+      expect(
+        reopened.query(const FrequencyQuery(text: 'CUSTOM1', limit: 5)).items.single.callsign,
+        'CUSTOM1',
+      );
+      reopened.close();
+    });
+
   });
 
   group('Map receiver/terrain and filter clears', () {

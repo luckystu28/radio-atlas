@@ -366,13 +366,22 @@ class CatalogUpdateService {
 
     // File-backed: seed into a temporary DB first, then atomically swap files
     // so a mid-apply failure never leaves the live DB closed/empty/bulk_loading.
+    //
+    // IMPORTANT: the live DB uses WAL mode. A plain File.copy of the main
+    // *.sqlite file drops recent commits that still sit only in *-wal
+    // (favorites / imported rows). Use VACUUM INTO for a consistent snapshot
+    // that includes WAL contents, checkpoint temps before swap, and scrub
+    // stale -wal/-shm sidecars whenever a DB file is replaced.
     final liveFile = File(dbPath);
     final backupPath = '$dbPath.pre-update';
     final tempPath = '$dbPath.updating';
-    if (File(tempPath).existsSync()) File(tempPath).deleteSync();
-    if (File(backupPath).existsSync()) File(backupPath).deleteSync();
-    liveFile.copySync(tempPath);
+    _deleteDbFiles(tempPath);
+    _deleteDbFiles(backupPath);
 
+    // Consistent snapshot of the open live DB (main + WAL).
+    _vacuumInto(db, tempPath);
+
+    var liveClosed = false;
     try {
       await CatalogSeeder.seedFile(tempPath, indexJson, loadState);
       // Validate the temp DB before swapping.
@@ -387,30 +396,64 @@ class CatalogUpdateService {
         if (probe.frequencyCount() <= 0) {
           throw StateError('Temp catalog empty');
         }
+        // Flush temp WAL so the main file alone is complete after close.
+        probe.raw.execute('PRAGMA wal_checkpoint(TRUNCATE)');
       } finally {
         probe.close();
       }
+      _deleteSidecars(tempPath);
 
+      // Checkpoint live before close so backup/rename doesn't depend on WAL.
+      try {
+        db.raw.execute('PRAGMA wal_checkpoint(TRUNCATE)');
+      } catch (_) {}
       db.close();
-      liveFile.copySync(backupPath);
+      liveClosed = true;
+      _deleteSidecars(dbPath);
+
+      if (liveFile.existsSync()) {
+        liveFile.renameSync(backupPath);
+      }
       File(tempPath).renameSync(dbPath);
-      if (File(backupPath).existsSync()) File(backupPath).deleteSync();
+      _deleteSidecars(dbPath);
+      _deleteDbFiles(backupPath);
       if (onDbReopened != null) {
         await onDbReopened!(dbPath);
       }
     } catch (e) {
       // Restore live file if we already closed/swapped; otherwise leave live alone.
-      if (!liveFile.existsSync() && File(backupPath).existsSync()) {
-        File(backupPath).renameSync(dbPath);
+      if (liveClosed) {
+        if (!liveFile.existsSync() && File(backupPath).existsSync()) {
+          File(backupPath).renameSync(dbPath);
+          _deleteSidecars(dbPath);
+        }
+        if (onDbReopened != null && dbPath.isNotEmpty) {
+          try {
+            await onDbReopened!(dbPath);
+          } catch (_) {}
+        }
       }
-      if (File(tempPath).existsSync()) File(tempPath).deleteSync();
-      if (onDbReopened != null && dbPath.isNotEmpty) {
-        // Ensure caller has a live handle again after a failed close/swap.
-        try {
-          await onDbReopened!(dbPath);
-        } catch (_) {}
-      }
+      _deleteDbFiles(tempPath);
       rethrow;
     }
+  }
+
+  /// SQLite-escaped VACUUM INTO snapshot of [source] into [destPath].
+  static void _vacuumInto(AppDatabase source, String destPath) {
+    final escaped = destPath.replaceAll("'", "''");
+    source.raw.execute("VACUUM INTO '$escaped'");
+  }
+
+  static void _deleteSidecars(String dbPath) {
+    for (final suffix in ['-wal', '-shm']) {
+      final f = File('$dbPath$suffix');
+      if (f.existsSync()) f.deleteSync();
+    }
+  }
+
+  static void _deleteDbFiles(String dbPath) {
+    final main = File(dbPath);
+    if (main.existsSync()) main.deleteSync();
+    _deleteSidecars(dbPath);
   }
 }

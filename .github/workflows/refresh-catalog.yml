@@ -57,13 +57,18 @@ jobs:
           curl -fsSL -o "$DATA/airport-frequencies.csv" "https://davidmegginson.github.io/ourairports-data/airport-frequencies.csv"
           curl -fsSL -o "$DATA/navaids.csv" "https://davidmegginson.github.io/ourairports-data/navaids.csv"
           curl -fsSL -o "$DATA/hearham.json" "https://hearham.com/api/repeaters/v1"
-          curl -fsSL -o "$DATA/ccl.js" "https://www.weather.gov/source/nwr/JS/CCL.js" || true
+          curl -fsSL -o "$DATA/ccl.js" "https://www.weather.gov/source/nwr/JS/CCL.js"
           for st in AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY; do
-            curl -fsSL -o "$DATA/fcc/$st-fm.txt" "https://transition.fcc.gov/fcc-bin/fmq?state=$st&list=4&size=9" || true
-            curl -fsSL -o "$DATA/fcc/$st-am.txt" "https://transition.fcc.gov/fcc-bin/amq?state=$st&list=4&size=9" || true
+            curl -fsSL -o "$DATA/fcc/$st-fm.txt" "https://transition.fcc.gov/fcc-bin/fmq?state=$st&list=4&size=9"
+            curl -fsSL -o "$DATA/fcc/$st-am.txt" "https://transition.fcc.gov/fcc-bin/amq?state=$st&list=4&size=9"
           done
-          if [ -f tools/catalog/fixtures/nif.txt ]; then cp tools/catalog/fixtures/nif.txt "$DATA/nif.txt"; fi
-          if [ -f tools/catalog/fixtures/marine.html ]; then cp tools/catalog/fixtures/marine.html "$DATA/marine.html"; fi
+          # NIFOG text extract (public-domain CISA/DHS FOG); PDF URL is unstable so ship fixtures.
+          cp tools/catalog/fixtures/nif.txt "$DATA/nif.txt"
+          # USCG marine VHF table as published at MarineWaypoints (public-domain gov data).
+          curl -fsSL -o "$DATA/marine.html" "https://www.marinewaypoints.com/learn/vhf.shtml" \
+            || cp tools/catalog/fixtures/marine.html "$DATA/marine.html"
+          test -s "$DATA/nif.txt"
+          test -s "$DATA/marine.html"
           ls -lah "$DATA" | head
 
       - name: Extract ULS pickles
