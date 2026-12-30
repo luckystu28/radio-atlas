@@ -1,7 +1,7 @@
 name: radio_atlas
 description: Offline-first US radio frequency explorer with county packs, maps, and estimated signal range.
 publish_to: "none"
-version: 1.3.0+4
+version: 1.4.0+5
 
 environment:
   sdk: ^3.14.4
