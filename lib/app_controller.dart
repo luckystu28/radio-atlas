@@ -283,6 +283,9 @@ class AppController extends ChangeNotifier {
   }
 
   GeoPoint? mapCenter;
+
+  /// State/County that the remembered map camera was showing.
+  String? mapCameraRegion;
   double mapZoom = 3.6;
   Map<String, int>? _countyCounts;
 

@@ -51,9 +51,19 @@ class _MapPageState extends State<MapPage> {
   void _onReady() {
     _ready = true;
     final controller = context.read<AppController>();
-    if (controller.mapCenter == null && controller.selectedState != null) {
+    final region =
+        '${controller.filter.stateCode}|${controller.filter.countyFips}';
+    // The page is recreated when switching tabs, so compare with the region
+    // the camera showed the last time Map was open.
+    final changedWhileAway =
+        controller.mapCameraRegion != null &&
+        controller.mapCameraRegion != region;
+    if (changedWhileAway ||
+        (controller.mapCenter == null && controller.selectedState != null)) {
       _jumpToRegion();
     }
+    controller.mapCameraRegion = region;
+    _shownRegion = region;
     _reload();
     unawaited(
       _locate(
@@ -85,8 +95,11 @@ class _MapPageState extends State<MapPage> {
   }
 
   void _jumpToRegion() {
-    final bounds = context.read<AppController>().selectedBounds;
+    final controller = context.read<AppController>();
+    final bounds = controller.selectedBounds;
     if (!_ready) return;
+    controller.mapCameraRegion =
+        '${controller.filter.stateCode}|${controller.filter.countyFips}';
     if (bounds == null) {
       _map.move(const LatLng(39.5, -98.35), 3.6);
     } else {
@@ -275,6 +288,7 @@ class _MapPageState extends State<MapPage> {
     );
 
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       appBar: WaveAppBar(
         title: 'Map',
         showLogo: true,

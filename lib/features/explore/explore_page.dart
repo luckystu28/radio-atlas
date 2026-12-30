@@ -49,6 +49,8 @@ class _ExplorePageState extends State<ExplorePage> {
     final controller = context.watch<AppController>();
     final filter = controller.filter;
     return Scaffold(
+      // The Filters sheet handles the keyboard itself.
+      resizeToAvoidBottomInset: false,
       body: Column(
         children: [
           _ExploreHero(

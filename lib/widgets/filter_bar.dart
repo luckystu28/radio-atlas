@@ -8,7 +8,7 @@ import '../app_controller.dart';
 import '../core/rf/receiver_profile.dart';
 import '../core/theme/app_theme.dart';
 import '../data/models/query_filter.dart';
-import 'region_picker.dart';
+import 'region_selection_sheet.dart';
 
 /// One compact bar shared by Explore and Map: a single **Filters** button with
 /// an active-filter count badge, a short summary, and an optional quick Reset.
@@ -209,11 +209,26 @@ class AtlasFilterBar extends StatelessWidget {
           if (chips.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: AppTheme.sectionGap),
-              child: Wrap(
+              child: _LimitedChips(
                 key: const ValueKey('active-filter-chips'),
-                spacing: 6,
-                runSpacing: 6,
-                children: [for (final chip in chips) _ActiveChip(chip: chip)],
+                chips: [for (final chip in chips) _ActiveChip(chip: chip)],
+                more: [
+                  for (var hidden = 1; hidden <= chips.length; hidden++)
+                    _ActiveChip(
+                      chip: ActiveFilterChip(
+                        'chip-more-$hidden',
+                        '+$hidden more',
+                        () => showFiltersSheet(
+                          context,
+                          showFavorites: showFavorites,
+                          showReceivable: showReceivable,
+                          showNationwide: showNationwide,
+                          showMapControls: showMapControls,
+                        ),
+                      ),
+                      opensSheet: true,
+                    ),
+                ],
               ),
             ),
         ],
@@ -349,6 +364,7 @@ void resetAllFilters(
     controller.filter.resetFilters().copyWith(
       clearState: true,
       clearCounty: true,
+      includeNationwide: true,
     ),
   );
   if (includeMapControls) {
@@ -501,9 +517,158 @@ List<ActiveFilterChip> activeFilterChips(
   return chips;
 }
 
+/// Shows active-filter chips in at most two rows. If they don't fit, the last
+/// visible chip is "+N more", which opens the Filters sheet.
+class _LimitedChips extends MultiChildRenderObjectWidget {
+  _LimitedChips({
+    super.key,
+    required List<Widget> chips,
+    required List<Widget> more,
+  }) : chipCount = chips.length,
+       super(children: <Widget>[...chips, ...more]);
+
+  final int chipCount;
+
+  @override
+  _RenderLimitedChips createRenderObject(BuildContext context) =>
+      _RenderLimitedChips(chipCount);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderLimitedChips renderObject,
+  ) {
+    renderObject.chipCount = chipCount;
+  }
+}
+
+class _LimitedChipsData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderLimitedChips extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _LimitedChipsData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _LimitedChipsData> {
+  _RenderLimitedChips(this._chipCount);
+
+  static const double _spacing = 6;
+  static const double _runSpacing = 6;
+
+  int _chipCount;
+  set chipCount(int value) {
+    if (_chipCount == value) return;
+    _chipCount = value;
+    markNeedsLayout();
+  }
+
+  List<RenderBox> _visible = [];
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _LimitedChipsData) {
+      child.parentData = _LimitedChipsData();
+    }
+  }
+
+  @override
+  void performLayout() {
+    final children = getChildrenAsList();
+    final width = constraints.maxWidth;
+    for (final child in children) {
+      child.layout(BoxConstraints(maxWidth: width), parentUsesSize: true);
+    }
+    final count = math.min(_chipCount, children.length);
+
+    (List<Offset>, double)? arrange(List<RenderBox> items) {
+      final offsets = <Offset>[];
+      var x = 0.0;
+      var y = 0.0;
+      var row = 0;
+      var rowHeight = 0.0;
+      for (final item in items) {
+        if (x > 0 && x + item.size.width > width + 0.01) {
+          row++;
+          if (row >= 2) return null;
+          x = 0;
+          y += rowHeight + _runSpacing;
+          rowHeight = 0;
+        }
+        offsets.add(Offset(x, y));
+        x += item.size.width + _spacing;
+        rowHeight = math.max(rowHeight, item.size.height);
+      }
+      return (offsets, y + rowHeight);
+    }
+
+    var chosen = children.take(count).toList();
+    var layout = arrange(chosen);
+    if (layout == null) {
+      for (var shown = count - 1; shown >= 0; shown--) {
+        final hidden = count - shown;
+        final moreIndex = count + hidden - 1;
+        chosen = [
+          ...children.take(shown),
+          if (moreIndex < children.length) children[moreIndex],
+        ];
+        layout = arrange(chosen);
+        if (layout != null) break;
+      }
+    }
+
+    _visible = layout == null ? <RenderBox>[] : chosen;
+    var height = 0.0;
+    if (layout != null) {
+      for (var i = 0; i < _visible.length; i++) {
+        (_visible[i].parentData! as _LimitedChipsData).offset =
+            layout.$1[i];
+      }
+      height = layout.$2;
+    }
+    size = constraints.constrain(
+      Size(width.isFinite ? width : 0, height),
+    );
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    for (final child in _visible) {
+      final data = child.parentData! as _LimitedChipsData;
+      context.paintChild(child, offset + data.offset);
+    }
+  }
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) {
+    final data = child.parentData! as _LimitedChipsData;
+    transform.multiply(
+      Matrix4.translationValues(data.offset.dx, data.offset.dy, 0),
+    );
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    for (final child in _visible.reversed) {
+      final data = child.parentData! as _LimitedChipsData;
+      final hit = result.addWithPaintOffset(
+        offset: data.offset,
+        position: position,
+        hitTest: (BoxHitTestResult result, Offset transformed) =>
+            child.hitTest(result, position: transformed),
+      );
+      if (hit) return true;
+    }
+    return false;
+  }
+
+  @override
+  void visitChildrenForSemantics(RenderObjectVisitor visitor) {
+    _visible.forEach(visitor);
+  }
+}
+
 class _ActiveChip extends StatelessWidget {
-  const _ActiveChip({required this.chip});
+  const _ActiveChip({required this.chip, this.opensSheet = false});
   final ActiveFilterChip chip;
+  final bool opensSheet;
 
   @override
   Widget build(BuildContext context) {
@@ -533,13 +698,15 @@ class _ActiveChip extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(width: 4),
-              Icon(
-                Icons.close_rounded,
-                size: 15,
-                color: AppTheme.textPrimary,
-                semanticLabel: 'Remove',
-              ),
+              if (!opensSheet) ...[
+                const SizedBox(width: 4),
+                Icon(
+                  Icons.close_rounded,
+                  size: 15,
+                  color: AppTheme.textPrimary,
+                  semanticLabel: 'Remove',
+                ),
+              ],
             ],
           ),
         ),
@@ -573,6 +740,25 @@ class FiltersSheet extends StatefulWidget {
 class _FiltersSheetState extends State<FiltersSheet> {
   late final TextEditingController _min;
   late final TextEditingController _max;
+  String? _rangeError;
+
+  static final RegExp _mhzPattern = RegExp(
+    r'^(?:[0-9]+(?:[.,][0-9]*)?|[.,][0-9]+)$',
+  );
+
+  static double? _parseMhz(String text) {
+    if (!_mhzPattern.hasMatch(text)) return null;
+    final value = double.tryParse(text.replaceAll(',', '.'));
+    if (value == null || !value.isFinite || value < 0) return null;
+    final hz = value * 1e6;
+    return hz.isFinite ? hz : null;
+  }
+
+  void _setRangeError(String? error) {
+    if (_rangeError != error) {
+      setState(() => _rangeError = error);
+    }
+  }
 
   @override
   void initState() {
@@ -593,29 +779,49 @@ class _FiltersSheetState extends State<FiltersSheet> {
     final f = controller.filter;
     final minText = _min.text.trim();
     final maxText = _max.text.trim();
-    final minMhz = minText.isEmpty ? null : double.tryParse(minText);
-    final maxMhz = maxText.isEmpty ? null : double.tryParse(maxText);
-    // Ignore half-typed numbers such as "." rather than clearing the range.
-    if ((minText.isNotEmpty && minMhz == null) ||
-        (maxText.isNotEmpty && maxMhz == null)) {
+    final minHz = minText.isEmpty ? null : _parseMhz(minText);
+    final maxHz = maxText.isEmpty ? null : _parseMhz(maxText);
+    // Keep the last valid range while an entry is invalid or half-typed.
+    if ((minText.isNotEmpty && minHz == null) ||
+        (maxText.isNotEmpty && maxHz == null)) {
+      _setRangeError('Enter frequencies as numbers of 0 MHz or more.');
       return;
     }
-    final minHz = minMhz == null ? null : minMhz * 1e6;
-    final maxHz = maxMhz == null ? null : maxMhz * 1e6;
-    if (minHz == f.minHz && maxHz == f.maxHz) return;
+    var low = minHz;
+    var high = maxHz;
+    if (low != null && high != null && low > high) {
+      // Keep the filter valid immediately; reorder the fields when editing ends.
+      low = maxHz;
+      high = minHz;
+    }
+    _setRangeError(null);
+    if (low == f.minHz && high == f.maxHz) return;
     controller.updateFilter(
       f.copyWith(
-        minHz: minHz,
-        maxHz: maxHz,
-        clearMinHz: minHz == null,
-        clearMaxHz: maxHz == null,
+        minHz: low,
+        maxHz: high,
+        clearMinHz: low == null,
+        clearMaxHz: high == null,
         clearBand: true,
       ),
     );
   }
 
+  void _normalizeRangeFields(AppController controller) {
+    _applyTypedRange(controller);
+    if (_rangeError != null) return;
+    final minHz = _parseMhz(_min.text.trim());
+    final maxHz = _parseMhz(_max.text.trim());
+    if (minHz != null && maxHz != null && minHz > maxHz) {
+      final previousMin = _min.text;
+      _min.text = _max.text;
+      _max.text = previousMin;
+    }
+  }
+
   void _pickBand(AppController controller, FrequencyBandPreset band) {
     final f = controller.filter;
+    _setRangeError(null);
     final selected = f.minHz == band.minHz && f.maxHz == band.maxHz;
     if (selected) {
       _min.clear();
@@ -787,6 +993,7 @@ class _FiltersSheetState extends State<FiltersSheet> {
                           decimal: true,
                         ),
                         textInputAction: TextInputAction.next,
+                        onSubmitted: (_) => _normalizeRangeFields(controller),
                         decoration: const InputDecoration(
                           labelText: 'Min MHz',
                           border: OutlineInputBorder(),
@@ -804,6 +1011,7 @@ class _FiltersSheetState extends State<FiltersSheet> {
                           decimal: true,
                         ),
                         textInputAction: TextInputAction.done,
+                        onSubmitted: (_) => _normalizeRangeFields(controller),
                         decoration: const InputDecoration(
                           labelText: 'Max MHz',
                           border: OutlineInputBorder(),
@@ -814,13 +1022,26 @@ class _FiltersSheetState extends State<FiltersSheet> {
                     ),
                   ],
                 ),
-                if (f.hasFrequencyRange)
+                if (_rangeError != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      _rangeError!,
+                      key: const ValueKey('filter-frequency-error'),
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ),
+                if (f.hasFrequencyRange || _rangeError != null)
                   Align(
                     alignment: Alignment.centerLeft,
                     child: TextButton.icon(
                       key: const ValueKey('filter-frequency-clear'),
                       onPressed: () {
                         _min.clear();
+                        _setRangeError(null);
                         _max.clear();
                         controller.updateFilter(
                           controller.filter.copyWith(
@@ -994,11 +1215,12 @@ class _FiltersSheetState extends State<FiltersSheet> {
                   Expanded(
                     child: OutlinedButton.icon(
                       key: const ValueKey('filters-reset-all'),
-                      onPressed: chips.isEmpty
+                      onPressed: chips.isEmpty && f.includeNationwide
                           ? null
                           : () {
                               _min.clear();
                               _max.clear();
+                              _setRangeError(null);
                               resetAllFilters(
                                 controller,
                                 includeMapControls: widget.showMapControls,
@@ -1016,7 +1238,10 @@ class _FiltersSheetState extends State<FiltersSheet> {
                     child: FilledButton(
                       key: const ValueKey('filters-done'),
                       onPressed: () {
-                        _applyTypedRange(controller);
+                        _normalizeRangeFields(controller);
+                        if (_rangeError != null) {
+                          return;
+                        }
                         Navigator.pop(context);
                       },
                       style: FilledButton.styleFrom(

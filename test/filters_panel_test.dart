@@ -698,6 +698,35 @@ void main() {
       await saveShot(tester, 'filters-sheet-map');
       expect(tester.takeException(), isNull);
     });
+    testWidgets('capture many filters with capped chip area', (tester) async {
+      tester.view.physicalSize = const Size(360, 740) * 2.5;
+      tester.view.devicePixelRatio = 2.5;
+      addTearDown(tester.view.reset);
+      final controller = await pumpApp(tester);
+      await tester.runAsync(
+        () => precacheImage(
+          const AssetImage('assets/logo/radio_atlas_logo.png'),
+          tester.element(find.byType(RadioAtlasApp)),
+        ),
+      );
+      activateSeveralFilters(controller);
+      final county = controller.services.counties.firstWhere(
+        (c) => c.stateCode == 'PA',
+      );
+      controller.setRegion(stateCode: 'PA', countyFips: county.countyFips);
+      controller.updateFilter(
+        controller.filter.copyWith(includeNationwide: false),
+      );
+      await settle(tester);
+      await saveShot(tester, 'explore-many-filters');
+      await tester.tap(find.text('Map').hitTestable());
+      await settle(tester);
+      controller.setReceiver(ReceiverProfile.mobile);
+      controller.setTerrain(TerrainPreset.rural);
+      await settle(tester);
+      await saveShot(tester, 'map-many-filters');
+      expect(tester.takeException(), isNull);
+    });
     for (final width in [320.0, 412.0]) {
       testWidgets('capture Explore at ${width.toInt()}px', (tester) async {
         tester.view.physicalSize = Size(width, width == 320 ? 720 : 892) * 2.5;

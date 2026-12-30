@@ -1,51 +1,9 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
 
 import '../app_controller.dart';
 import '../core/formatters.dart';
 import '../core/theme/app_theme.dart';
 import '../data/models/pack_info.dart';
-
-/// State and county buttons shared by Explore and Map.
-class RegionPicker extends StatelessWidget {
-  const RegionPicker({super.key, this.onChanged});
-
-  final VoidCallback? onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final controller = context.watch<AppController>();
-    final state = controller.selectedState;
-    final county = controller.selectedCounty;
-    return Row(
-      children: [
-        Expanded(
-          child: _PickButton(
-            icon: Icons.flag_outlined,
-            label: state?.name ?? 'All states',
-            active: state != null,
-            onTap: () async {
-              if (await pickStateRegion(context, controller)) onChanged?.call();
-            },
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _PickButton(
-            icon: Icons.location_city_outlined,
-            label: county?.name ?? 'All counties',
-            active: county != null,
-            onTap: () async {
-              if (await pickCountyRegion(context, controller)) {
-                onChanged?.call();
-              }
-            },
-          ),
-        ),
-      ],
-    );
-  }
-}
 
 /// Returns the chosen id, an empty string for "all", or null if dismissed.
 Future<String?> _pick(
@@ -109,72 +67,6 @@ Future<bool> pickCountyRegion(
     countyFips: picked.isEmpty ? null : picked,
   );
   return true;
-}
-
-class _PickButton extends StatelessWidget {
-  const _PickButton({
-    required this.label,
-    required this.onTap,
-    required this.icon,
-    required this.active,
-  });
-  final String label;
-  final VoidCallback onTap;
-  final IconData icon;
-  final bool active;
-
-  @override
-  Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(14);
-    return Material(
-      color: active ? AppTheme.teal.withValues(alpha: 0.10) : AppTheme.card,
-      borderRadius: radius,
-      child: InkWell(
-        borderRadius: radius,
-        onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 44),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            borderRadius: radius,
-            border: Border.all(
-              color: active
-                  ? AppTheme.teal.withValues(alpha: 0.55)
-                  : AppTheme.hairline,
-            ),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                icon,
-                size: 17,
-                color: active ? AppTheme.teal : AppTheme.textSecondary,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-                    color: active
-                        ? AppTheme.textPrimary
-                        : AppTheme.textSecondary,
-                  ),
-                ),
-              ),
-              Icon(
-                Icons.expand_more_rounded,
-                size: 20,
-                color: AppTheme.textSecondary,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 class _PickSheet extends StatefulWidget {

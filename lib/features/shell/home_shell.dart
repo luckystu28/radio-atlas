@@ -28,6 +28,9 @@ class _HomeShellState extends State<HomeShell> {
     final pages = const [ExplorePage(), MapPage(), PresetsPage(), PacksPage(), SettingsPage()];
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return Scaffold(
+      // Explore and Map don't shrink for the keyboard; their Filters sheet
+      // handles its own keyboard insets.
+      resizeToAvoidBottomInset: index > 1,
       body: Column(
         children: [
           if (offline)
