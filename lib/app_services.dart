@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'core/network/network_gate.dart';
 import 'data/catalog/bundled_catalog.dart';
 import 'data/catalog/catalog_seeder.dart';
+import 'data/catalog/catalog_update_service.dart';
 import 'data/db/app_database.dart';
 import 'data/models/pack_info.dart';
 import 'data/packs/pack_manager.dart';
@@ -23,7 +24,7 @@ class AppServices {
     this.usePlaceholderTiles = false,
   });
 
-  final AppDatabase db;
+  AppDatabase db;
   final NetworkGate networkGate;
   final PackManager packManager;
   final TileCache tileCache;
@@ -36,6 +37,12 @@ class AppServices {
 
   Directory get exportDir => Directory(p.join(rootDir.path, 'exports'));
 
+  /// Swap the live DB handle after a catalog upgrade reseeded the file.
+  void replaceDatabase(AppDatabase next) {
+    db = next;
+    packManager.replaceDatabase(next);
+  }
+
   static Future<Uint8List> _bundledState(String code) async =>
       (await rootBundle.load('assets/catalog/$code.bin')).buffer.asUint8List();
 
@@ -47,7 +54,9 @@ class AppServices {
     final index = CatalogIndex.parse(indexJson);
 
     var db = AppDatabase.openFile(path);
-    if (CatalogSeeder.needsSeed(db, index)) {
+    final stored = db.getMeta(CatalogSeeder.versionKey);
+    // Never overwrite a newer downloaded catalog with an older bundled snapshot.
+    if (CatalogUpdateService.shouldReseedFromBundled(stored, index.version)) {
       db.close();
       await CatalogSeeder.seedFile(path, indexJson, _bundledState, onProgress: onProgress);
       db = AppDatabase.openFile(path);

@@ -10,6 +10,7 @@ import '../catalog/bundled_catalog.dart';
 import '../models/frequency_record.dart';
 import '../models/pack_info.dart';
 import '../models/query_filter.dart';
+import 'city_query.dart';
 import 'schema.dart';
 
 class AppDatabase {
@@ -406,14 +407,25 @@ class AppDatabase {
     final args = <Object?>[];
     var join = '';
 
-    final typed = _typedFrequency(query.text);
+    // "City, ST" / "City, State" → city FTS + state constraint (offline).
+    var effectiveText = query.text;
+    var effectiveState = query.stateCode;
+    if (query.text != null && query.text!.trim().isNotEmpty) {
+      final parsed = CityQueryParser.parse(query.text!);
+      if (parsed.stateCode != null) {
+        effectiveText = parsed.queryText;
+        effectiveState ??= parsed.stateCode;
+      }
+    }
+
+    final typed = _typedFrequency(effectiveText);
     if (typed != null) {
       where.add('f.frequency_hz >= ? AND f.frequency_hz < ?');
       args.addAll([typed.$1, typed.$2]);
-    } else if (query.text != null && query.text!.trim().isNotEmpty) {
+    } else if (effectiveText != null && effectiveText.trim().isNotEmpty) {
       join += ' JOIN freq_fts ON freq_fts.rowid = f.id ';
       where.add('freq_fts MATCH ?');
-      args.add(_ftsQuery(query.text!));
+      args.add(_ftsQuery(effectiveText));
     }
     if (query.bounds != null) {
       join += ' JOIN freq_rtree r ON r.id = f.id ';
@@ -426,7 +438,7 @@ class AppDatabase {
       ]);
     }
     final hasCounty = query.countyFips != null && query.countyFips!.isNotEmpty;
-    final hasState = query.stateCode != null && query.stateCode!.isNotEmpty;
+    final hasState = effectiveState != null && effectiveState.isNotEmpty;
     if (hasCounty) {
       where.add(query.includeNationwide
           ? "f.county_fips IN (?, '$nationwideFips')"
@@ -436,7 +448,7 @@ class AppDatabase {
       where.add(query.includeNationwide
           ? "f.state_code IN (?, '$nationwideState')"
           : 'f.state_code = ?');
-      args.add(query.stateCode);
+      args.add(effectiveState);
     } else if (!query.includeNationwide) {
       where.add("f.state_code <> '$nationwideState'");
     }
@@ -463,6 +475,8 @@ class AppDatabase {
         args.addAll([range.$1, range.$2]);
       }
     }
+    _applyHardwareProfile(query.hardwareProfile, where, args);
+    _applySignalMode(query.signalMode, where, args);
     if (query.favoritesOnly) {
       where.add('f.is_favorite = 1');
     }
@@ -505,14 +519,85 @@ class AppDatabase {
     return (start - 1, start + width - 1);
   }
 
-  String _ftsQuery(String raw) {
-    final tokens = raw
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((t) => t.isNotEmpty)
-        .map((t) => '"${t.replaceAll('"', '')}"*')
-        .join(' ');
-    return tokens.isEmpty ? raw : tokens;
+  String _ftsQuery(String raw) => CityQueryParser.toFtsMatch(raw);
+
+  void _applyHardwareProfile(
+    HardwareProfile? profile,
+    List<String> where,
+    List<Object?> args,
+  ) {
+    if (profile == null) return;
+    switch (profile) {
+      case HardwareProfile.analogFmHandheld:
+        where.add(
+          "((f.frequency_hz >= 136e6 AND f.frequency_hz <= 174e6) OR "
+          "(f.frequency_hz >= 400e6 AND f.frequency_hz <= 520e6)) AND "
+          "f.mode IN ('FM', 'NFM', 'WFM')",
+        );
+      case HardwareProfile.gmrsFrs:
+        // Nationwide GMRS/FRS allocation rows only — do not OR broad UHF ranges.
+        where.add("f.service_type = 'GMRS/FRS'");
+      case HardwareProfile.marineVhf:
+        // Marine service channels only.
+        where.add("f.service_type = 'Marine'");
+      case HardwareProfile.airbandAm:
+        where.add(
+          "((f.service_type = 'Aviation') OR "
+          "(f.frequency_hz >= 108e6 AND f.frequency_hz < 137e6)) AND "
+          "f.mode IN ('AM', 'USB')",
+        );
+      case HardwareProfile.digitalP25Scanner:
+        where.add(
+          "(f.mode IN ('P25', 'DMR', 'NXDN', 'D-STAR', 'YSF', 'TETRA', 'Digital') OR "
+          "lower(COALESCE(f.notes, '')) LIKE '%dmr%' OR "
+          "lower(COALESCE(f.notes, '')) LIKE '%p25%' OR "
+          "lower(COALESCE(f.notes, '')) LIKE '%d-star%' OR "
+          "lower(COALESCE(f.notes, '')) LIKE '%fusion%' OR "
+          "lower(COALESCE(f.notes, '')) LIKE '%nxdn%' OR "
+          "lower(COALESCE(f.tone, '')) LIKE '%nac %' OR "
+          "lower(COALESCE(f.tone, '')) LIKE '%cc %')",
+        );
+    }
+  }
+
+  void _applySignalMode(
+    SignalModeFilter? mode,
+    List<String> where,
+    List<Object?> args,
+  ) {
+    if (mode == null) return;
+    switch (mode) {
+      case SignalModeFilter.fm:
+        where.add("f.mode IN ('FM', 'NFM', 'WFM')");
+      case SignalModeFilter.am:
+        where.add("f.mode IN ('AM', 'USB')");
+      case SignalModeFilter.dmr:
+        where.add(
+          "(f.mode = 'DMR' OR lower(COALESCE(f.notes, '')) LIKE '%dmr%' OR "
+          "lower(COALESCE(f.tone, '')) LIKE '%cc %')",
+        );
+      case SignalModeFilter.p25:
+        where.add(
+          "(f.mode = 'P25' OR lower(COALESCE(f.notes, '')) LIKE '%p25%' OR "
+          "lower(COALESCE(f.tone, '')) LIKE '%nac %')",
+        );
+      case SignalModeFilter.dstar:
+        where.add(
+          "(f.mode = 'D-STAR' OR lower(COALESCE(f.notes, '')) LIKE '%d-star%' OR "
+          "lower(COALESCE(f.notes, '')) LIKE '%dstar%')",
+        );
+      case SignalModeFilter.c4fmFusion:
+        where.add(
+          "(f.mode = 'YSF' OR lower(COALESCE(f.notes, '')) LIKE '%fusion%' OR "
+          "lower(COALESCE(f.notes, '')) LIKE '%c4fm%' OR "
+          "lower(COALESCE(f.notes, '')) LIKE '%ysf%')",
+        );
+      case SignalModeFilter.nxdn:
+        where.add(
+          "(f.mode = 'NXDN' OR lower(COALESCE(f.notes, '')) LIKE '%nxdn%' OR "
+          "lower(COALESCE(f.tone, '')) LIKE '%ran %')",
+        );
+    }
   }
 
   (double, double)? _bandRange(String band) {

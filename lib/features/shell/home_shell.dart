@@ -9,6 +9,7 @@ import '../../widgets/wave_background.dart';
 import '../explore/explore_page.dart';
 import '../map/map_page.dart';
 import '../packs/packs_page.dart';
+import '../presets/presets_page.dart';
 import '../settings/settings_page.dart';
 
 class HomeShell extends StatefulWidget {
@@ -24,7 +25,7 @@ class _HomeShellState extends State<HomeShell> {
   @override
   Widget build(BuildContext context) {
     final offline = context.watch<AppController>().strictOffline;
-    final pages = const [ExplorePage(), MapPage(), PacksPage(), SettingsPage()];
+    final pages = const [ExplorePage(), MapPage(), PresetsPage(), PacksPage(), SettingsPage()];
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return Scaffold(
       body: Column(
@@ -102,12 +103,13 @@ class _AtlasNavBar extends StatelessWidget {
   static const _items = [
     _NavItem(Icons.explore_outlined, Icons.explore_rounded, 'Explore'),
     _NavItem(Icons.map_outlined, Icons.map_rounded, 'Map'),
+    _NavItem(Icons.radio_outlined, Icons.radio_rounded, 'Presets'),
     _NavItem(
       Icons.download_for_offline_outlined,
       Icons.download_for_offline_rounded,
-      'Offline Packs',
+      'Offline',
     ),
-    _NavItem(Icons.tune_rounded, Icons.tune_rounded, 'Import & Settings'),
+    _NavItem(Icons.tune_rounded, Icons.tune_rounded, 'Settings'),
   ];
 
   @override
@@ -185,7 +187,7 @@ class _AtlasNavBar extends StatelessWidget {
                                   duration: duration,
                                   style: TextStyle(
                                     fontFamily: AppTheme.fontFamily,
-                                    fontSize: 11.5,
+                                    fontSize: 10.5,
                                     fontWeight: i == index
                                         ? FontWeight.w700
                                         : FontWeight.w500,
@@ -193,12 +195,15 @@ class _AtlasNavBar extends StatelessWidget {
                                         ? AppTheme.textPrimary
                                         : AppTheme.textSecondary,
                                   ),
-                                  child: Text(
-                                    _items[i].label,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    textScaler: MediaQuery.textScalerOf(context)
-                                        .clamp(maxScaleFactor: 1.3),
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      _items[i].label,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      textScaler: MediaQuery.textScalerOf(context)
+                                          .clamp(maxScaleFactor: 1.15),
+                                    ),
                                   ),
                                 ),
                               ),

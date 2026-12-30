@@ -44,6 +44,7 @@ class _PresetsPageState extends State<PresetsPage> {
                     DropdownMenuItem(value: PresetSourceKind.county, child: Text('Selected county / filter')),
                     DropdownMenuItem(value: PresetSourceKind.receivable, child: Text('Receivable from my location')),
                     DropdownMenuItem(value: PresetSourceKind.favorites, child: Text('Favorites')),
+                    DropdownMenuItem(value: PresetSourceKind.repeaters, child: Text('Repeaters')),
                     DropdownMenuItem(value: PresetSourceKind.mapSelection, child: Text('Map / range selection')),
                   ],
                   onChanged: (value) {

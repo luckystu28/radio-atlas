@@ -190,14 +190,14 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
 
-    await tester.tap(find.text('Offline Packs'));
+    await tester.tap(find.text('Offline'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Storage'), findsOneWidget);
     await saveShot(tester, 'offline-packs');
 
-    await tester.tap(find.text('Import & Settings'));
+    await tester.tap(find.text('Settings'));
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('APPEARANCE'), findsOneWidget);
     await saveShot(tester, 'settings');
@@ -229,7 +229,7 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 300));
     expect(tester.takeException(), isNull);
-    for (final tab in ['Offline Packs', 'Import & Settings', 'Explore']) {
+    for (final tab in ['Offline', 'Settings', 'Explore']) {
       await tester.tap(find.text(tab));
       await tester.pump(const Duration(milliseconds: 400));
       expect(tester.takeException(), isNull, reason: tab);

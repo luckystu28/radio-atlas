@@ -23,7 +23,7 @@ class PackManager {
     required this.loadState,
   });
 
-  final AppDatabase db;
+  AppDatabase db;
   final Directory rootDir;
   final NetworkGate networkGate;
   final TileCache tileCache;
@@ -35,7 +35,11 @@ class PackManager {
 
   Directory get packsDir => Directory(p.join(rootDir.path, 'packs'));
 
-  Future<void> ensureReady() async {
+    void replaceDatabase(AppDatabase next) {
+    db = next;
+  }
+
+Future<void> ensureReady() async {
     if (!packsDir.existsSync()) packsDir.createSync(recursive: true);
     await tileCache.ensureReady();
   }

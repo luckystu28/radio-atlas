@@ -12,7 +12,7 @@ enum PresetBandFilter { all, dualBandHt, vhfOnly, uhfOnly, ham }
 
 enum PresetSort { frequency, serviceType, distance, signal }
 
-enum PresetSourceKind { currentFilter, state, county, receivable, favorites, mapSelection }
+enum PresetSourceKind { currentFilter, state, county, repeaters, receivable, favorites, mapSelection }
 
 class RadioProfile {
   const RadioProfile({
