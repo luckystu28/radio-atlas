@@ -69,7 +69,7 @@ Downloaded states use additional storage on the device. The first-launch setup s
 
 | Field | Value |
 | --- | --- |
-| Developer name | Luke Stuart |
+| Developer name | App Versed |
 | Support email | `support@appversed.com` |
 | Phone | Leave blank, or use `[SUPPORT_PHONE]` if desired |
 | Website | https://appversed.com/radio-atlas/ |
@@ -96,7 +96,7 @@ Reference: [Google Play Data safety guidance](https://support.google.com/googlep
 | Question | Proposed answer |
 | --- | --- |
 | Privacy policy | https://appversed.com/radio-atlas/privacy.html |
-| Does your app collect or share any of the required user data types? | **No**, as drafted on the basis described below. GitHub catalog downloads and USGS map tile requests are standard network requests; the developer collects no user data. **Confirm before submitting:** the pre-launch legal review recommends the conservative alternative (Yes) below. |
+| Does your app collect or share any of the required user data types? | **No data collected** (decided by Luke, Dec 30, 2026). GitHub catalog downloads and USGS map tile requests are standard network requests; the developer collects no user data. The privacy policy discloses that GitHub and USGS receive the IP address and the requested file or tile. |
 | Location: approximate location | Not collected by the developer. Optional coarse location is processed on the device. Remember last view and filters may save the map center on the device, including when the map is centered on the user's location; this saved view is not uploaded. |
 | Location: precise location | Not collected by the developer. Optional fine location is processed on the device and never transmitted. If the map is centered on the user's location, Remember last view and filters may save that map center locally. |
 | Personal info (name, email, user IDs, address, phone, etc.) | Not collected or shared. No user accounts. |
@@ -122,9 +122,9 @@ Reference: [Google Play Data safety guidance](https://support.google.com/googlep
 - **Automatic catalog updates** can be Off, Wi-Fi only (default), or Wi-Fi + mobile data. Automatic checks run at startup, after the Terms are accepted and setup is complete, and update downloaded states. **Check now** runs a manual check. If separate state files are unavailable, the app falls back to the full catalog archive on GitHub.
 - No GPS coordinates, favorites, imported records, saved views, or account identifiers are sent, and the developer does not receive these requests. Strict Offline Mode blocks all network requests.
 - The **No** answer above treats the IP address and requested file or tile as ordinary HTTP request metadata: the developer never receives them or uses them to determine location, and GPS never leaves the device.
-- **Confirm before submitting:** The December 30, 2026 pre-launch legal and Google Play policy review recommends the conservative alternative below. Google's definition of collection includes data transmitted by the app to third-party servers, even when the developer does not receive it, and location inferred from IP addresses can count as location data. Tile coordinates and IP addresses together can indicate the area the user is viewing. We cannot verify how long GitHub and USGS retain their request logs, so those requests should not be assumed to be ephemeral.
+- **Decision (Dec 30, 2026): No data collected.** For the record, the December 30, 2026 pre-launch legal and Google Play policy review recommends the conservative alternative below. Google's definition of collection includes data transmitted by the app to third-party servers, even when the developer does not receive it, and location inferred from IP addresses can count as location data. Tile coordinates and IP addresses together can indicate the area the user is viewing. We cannot verify how long GitHub and USGS retain their request logs, so those requests should not be assumed to be ephemeral.
 
-**Conservative alternative for GitHub catalog downloads and USGS map tile requests**
+**Conservative alternative (Legal) — considered and not chosen, for reference only**
 
 | Field | Answer |
 | --- | --- |
