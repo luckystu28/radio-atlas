@@ -100,8 +100,8 @@ class _PacksPageState extends State<PacksPage> {
                     children: [
                       const SizedBox(height: 2),
                       Text(
-                        '$installed of $counties counties · ${formatCount(state.recordCount)} channels · '
-                        '${formatBytes(state.actualBytes + state.tileBytes)}',
+                        '$installed of $counties counties · ${formatCount(state.recordCount)} channels${(installed == 0 && state.actualBytes + state.tileBytes <= 0) ? '\n' : ' · '}'
+                        '${installed == 0 && state.actualBytes + state.tileBytes <= 0 ? _notDownloadedLabel(controller, state.stateCode) : formatBytes(state.actualBytes + state.tileBytes)}',
                         style: TextStyle(
                           fontSize: 12.5,
                           color: AppTheme.textSecondary,
@@ -356,6 +356,25 @@ class _PackCard extends StatelessWidget {
   }
 }
 
+String _notDownloadedLabel(AppController controller, String stateCode) {
+  final manifestBytes =
+      controller
+          .services
+          .downloader
+          .lastManifest
+          ?.states[stateCode.toUpperCase()]
+          ?.size ??
+      0;
+  if (manifestBytes > 0) {
+    return 'Not downloaded · ${formatBytes(manifestBytes)} download';
+  }
+  final estimate =
+      controller.services.index.stateByCode(stateCode)?.downloadBytes ?? 0;
+  return estimate > 0
+      ? 'Not downloaded · ~${formatBytes(estimate)}'
+      : 'Not downloaded';
+}
+
 class _PackTile extends StatelessWidget {
   const _PackTile({super.key, required this.pack, this.showState = false});
   final PackInfo pack;
@@ -363,7 +382,7 @@ class _PackTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final controller = context.read<AppController>();
+    final controller = context.watch<AppController>();
     final installed = pack.status == PackStatus.installed;
     final busy = pack.status == PackStatus.downloading;
     final name = pack.isCounty
@@ -374,21 +393,20 @@ class _PackTile extends StatelessWidget {
     final parts = [
       '${formatCount(pack.recordCount)} channels',
       switch (pack.status) {
-        PackStatus.installed => formatBytes(pack.actualBytes),
+        PackStatus.installed =>
+          pack.actualBytes > 0 ? formatBytes(pack.actualBytes) : 'Saved',
         PackStatus.downloading => 'Saving ${(pack.progress * 100).round()}%',
         PackStatus.paused => 'Paused',
         PackStatus.error => 'Failed: ${pack.error ?? 'unknown error'}',
         _ =>
           pack.isCounty || pack.actualBytes == 0
               ? () {
-                  final dlBytes =
-                      controller.services.index
-                          .stateByCode(pack.stateCode)
-                          ?.downloadBytes ??
-                      0;
-                  return !pack.isCounty && dlBytes > 0
-                      ? 'Not saved · ${formatBytes(dlBytes)} download'
-                      : 'Not saved · ${formatBytes(pack.estimatedBytes)}';
+                  if (!pack.isCounty) {
+                    return _notDownloadedLabel(controller, pack.stateCode);
+                  }
+                  return pack.estimatedBytes > 0
+                      ? 'Not saved · ~${formatBytes(pack.estimatedBytes)} on device'
+                      : 'Not saved';
                 }()
               : 'Partly saved',
       },

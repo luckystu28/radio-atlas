@@ -188,6 +188,9 @@ class StatePackDownloader {
   final List<String> trustedPackOrigins;
   final List<String> trustedRedirectHosts;
 
+  /// Most recent manifest already fetched; reading it makes no network request.
+  CatalogManifest? lastManifest;
+
   Directory get stagingDir =>
       Directory(p.join(rootDir.path, 'catalog_downloads'));
 
@@ -280,6 +283,7 @@ class StatePackDownloader {
       if (manifest.version.isEmpty) {
         throw CatalogDownloadException('Manifest missing catalog_version');
       }
+      lastManifest = manifest;
       return manifest;
     } finally {
       if (owns) client.close();

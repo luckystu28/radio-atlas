@@ -963,6 +963,7 @@ class AppController extends ChangeNotifier {
     trustedRedirectHosts: services.downloader.trustedRedirectHosts,
     connectivityProbe: services.connectivityProbe,
     autoUpdateMode: autoUpdateMode,
+    onManifest: (manifest) => services.downloader.lastManifest = manifest,
     onDbReopened: (path) {
       final reopened = AppDatabase.openFile(path);
       services.replaceDatabase(reopened);

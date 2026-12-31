@@ -73,6 +73,7 @@ class CatalogUpdateService {
     this.trustedRedirectHosts = StatePackDownloader.defaultTrustedRedirectHosts,
     this.connectivityProbe = const PlatformConnectivityProbe(),
     this.autoUpdateMode = CatalogAutoUpdateMode.wifiOnly,
+    this.onManifest,
   });
 
   static const defaultManifestUrl =
@@ -95,6 +96,7 @@ class CatalogUpdateService {
   final List<String> trustedRedirectHosts;
   final ConnectivityProbe connectivityProbe;
   final CatalogAutoUpdateMode autoUpdateMode;
+  final void Function(CatalogManifest manifest)? onManifest;
 
   bool _inFlight = false;
 
@@ -144,6 +146,7 @@ class CatalogUpdateService {
     networkGate.ensureOnline('catalog update check');
     final downloader = _buildDownloader();
     final manifest = await downloader.fetchManifest();
+    onManifest?.call(manifest);
     final loaded = db.loadedStates();
     final local = localVersion;
 
@@ -280,6 +283,7 @@ class CatalogUpdateService {
         manifest = CatalogManifest.fromJson(raw);
       }
 
+      onManifest?.call(manifest);
       final remoteVersion = manifest.version;
       if (remoteVersion.isEmpty) {
         return CatalogUpdateResult(
