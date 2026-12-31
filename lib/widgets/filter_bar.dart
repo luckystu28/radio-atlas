@@ -367,6 +367,7 @@ void resetAllFilters(
       includeNationwide: true,
     ),
   );
+  // Saved filters are rewritten by the debounced save that follows.
   if (includeMapControls) {
     controller.setReceiver(ReceiverProfile.handheld);
     controller.setTerrain(TerrainPreset.suburban);

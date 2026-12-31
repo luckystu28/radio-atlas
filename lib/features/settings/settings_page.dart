@@ -99,6 +99,31 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           const SectionLabel('Appearance', padding: EdgeInsets.fromLTRB(8, 20, 8, 8)),
           const AppearanceSection(),
+          _Group(
+            child: SwitchListTile(
+              key: const ValueKey('remember-last-view'),
+              secondary: Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: AppTheme.teal.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(Icons.history_rounded, color: AppTheme.teal),
+              ),
+              title: const Text(
+                'Remember last view and filters',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              subtitle: Text(
+                'Reopen on the last tab with your filters, search and map position. Stored only on this device.',
+                style: TextStyle(color: AppTheme.textSecondary),
+              ),
+              value: controller.rememberLastView,
+              onChanged: controller.setRememberLastView,
+            ),
+          ),
+
           const SectionLabel('Data & presets', padding: EdgeInsets.fromLTRB(8, 20, 8, 8)),
           _Group(
             child: Column(

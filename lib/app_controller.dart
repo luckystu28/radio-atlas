@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -21,6 +22,7 @@ import 'data/packs/map_style.dart';
 import 'data/presets/preset_generator.dart';
 import 'data/presets/preset_importer.dart';
 import 'data/presets/preset_models.dart';
+import 'data/view/last_view_state.dart';
 
 class AppController extends ChangeNotifier {
   AppController(this.services);
@@ -50,24 +52,163 @@ class AppController extends ChangeNotifier {
   GeoPoint get observer =>
       droppedPin ?? userLocation ?? const GeoPoint(39.8283, -98.5795);
 
+  // --- remember last view ---------------------------------------------------
+
+  static const rememberLastViewKey = 'remember_last_view';
+  static const lastViewKey = 'last_view_state';
+  static const _saveDelay = Duration(milliseconds: 400);
+
+  /// Settings toggle "Remember last view and filters" (default on).
+  bool rememberLastView = true;
+
+  /// Bottom-nav tab to show: restored on launch, then kept up to date.
+  int lastTab = 0;
+
+  /// Explore list offset, restored once when Explore first opens.
+  double? exploreScroll;
+  bool _exploreScrollRestored = false;
+  Timer? _saveTimer;
+  bool _viewReady = false;
+
+  /// Widget tests share one process and one mock preference store, so saved
+  /// views would leak between tests. Restore tests opt in with this flag.
+  @visibleForTesting
+  static bool debugPersistenceInTests = false;
+
+  static bool get _persistenceAllowed =>
+      debugPersistenceInTests || !Platform.environment.containsKey('FLUTTER_TEST');
+
   Future<void> init() async {
+    SharedPreferences? prefs;
     try {
-      final prefs = await SharedPreferences.getInstance();
+      prefs = await SharedPreferences.getInstance();
       strictOffline = prefs.getBool('strict_offline') ?? false;
       mapStyle = MapStyle.byName(prefs.getString('map_style'));
       themeId = prefs.getString('theme_id') ?? AtlasThemeSpec.sunset.id;
-      brightnessPreference = BrightnessPreference.byName(prefs.getString('brightness_pref'));
+      brightnessPreference = BrightnessPreference.byName(
+        prefs.getString('brightness_pref'),
+      );
+      rememberLastView = prefs.getBool(rememberLastViewKey) ?? true;
     } catch (_) {
       strictOffline = false;
     }
     applyTheme();
     services.networkGate.strictOffline = strictOffline;
+    // Apply the saved view once, before the first query and first build.
+    if (!_persistenceAllowed) {
+      rememberLastView = false;
+    } else if (rememberLastView && prefs != null) {
+      _restoreLastView(prefs);
+    } else if (prefs != null) {
+      try {
+        await prefs.remove(lastViewKey);
+      } catch (_) {}
+    }
+    _viewReady = true;
+    addListener(_scheduleSave);
     await refresh();
     packs = services.packManager.catalog();
     storage = services.packManager.storageBreakdown();
     // Offline-first freshness: fire-and-forget; Strict Offline Mode no-ops.
     // ignore: unawaited_futures
     checkCatalogUpdate();
+  }
+
+  void _restoreLastView(SharedPreferences prefs) {
+    String? raw;
+    try {
+      raw = prefs.getString(lastViewKey);
+    } catch (_) {
+      return;
+    }
+    final saved = LastViewState.decode(
+      raw,
+      stateExists: (code) => services.states.any((s) => s.code == code),
+      countyState: (fips) => services.index.byFips[fips]?.stateCode,
+    );
+    if (saved == null) return;
+    filter = saved.filter;
+    lastTab = saved.tab;
+    receiver = ReceiverProfile.byKind(saved.receiver);
+    terrain = saved.terrain;
+    final center = saved.mapCenter;
+    if (center != null) {
+      mapCenter = center;
+      mapZoom = saved.mapZoom!;
+      mapCameraRegion = saved.mapCameraRegion ?? _regionKey;
+    }
+    exploreScroll = saved.exploreScroll;
+  }
+
+  String get _regionKey => '${filter.stateCode}|${filter.countyFips}';
+
+  void setLastTab(int index) {
+    if (index == lastTab ||
+        index < 0 ||
+        index >= LastViewState.tabNames.length) {
+      return;
+    }
+    lastTab = index;
+    _scheduleSave();
+  }
+
+  void rememberExploreScroll(double offset) {
+    if (!offset.isFinite || offset < 0) return;
+    if (exploreScroll == offset) return;
+    exploreScroll = offset;
+    _scheduleSave();
+  }
+
+  /// Saved Explore offset, returned only the first time it is asked for.
+  double? takeExploreScroll() {
+    if (_exploreScrollRestored) return null;
+    _exploreScrollRestored = true;
+    return exploreScroll;
+  }
+
+  void _scheduleSave() {
+    if (!_viewReady || !rememberLastView || !_persistenceAllowed) return;
+    _saveTimer?.cancel();
+    _saveTimer = Timer(_saveDelay, () {
+      unawaited(saveLastView());
+    });
+  }
+
+  /// Writes the current view now (used by the debounce and on app pause).
+  Future<void> saveLastView() async {
+    _saveTimer?.cancel();
+    _saveTimer = null;
+    if (!_viewReady || !_persistenceAllowed) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!rememberLastView) {
+        await prefs.remove(lastViewKey);
+        return;
+      }
+      await prefs.setString(lastViewKey, LastViewState.capture(this).encode());
+    } catch (_) {}
+  }
+
+  Future<void> setRememberLastView(bool value) async {
+    rememberLastView = value;
+    if (!value) {
+      _saveTimer?.cancel();
+      _saveTimer = null;
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(rememberLastViewKey, value);
+      if (!value) await prefs.remove(lastViewKey);
+    } catch (_) {}
+    notifyListeners();
+    if (value) _scheduleSave();
+  }
+
+  @override
+  void dispose() {
+    _saveTimer?.cancel();
+    removeListener(_scheduleSave);
+    super.dispose();
   }
 
   Future<void> refresh() async {
@@ -294,6 +435,7 @@ class AppController extends ChangeNotifier {
   void rememberCamera(GeoPoint center, double zoom) {
     mapCenter = center;
     mapZoom = zoom;
+    _scheduleSave();
   }
 
   Future<void> setMapStyle(MapStyle style) async {

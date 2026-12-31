@@ -24,11 +24,26 @@ class _ExplorePageState extends State<ExplorePage> {
   @override
   void initState() {
     super.initState();
+    final controller = context.read<AppController>();
+    // Show the restored search text.
+    _search.text = controller.filter.text ?? '';
+    final savedOffset = controller.takeExploreScroll();
     _scroll.addListener(() {
       if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 240) {
         context.read<AppController>().loadMore();
       }
+      context.read<AppController>().rememberExploreScroll(
+        _scroll.position.pixels,
+      );
     });
+    if (savedOffset != null && savedOffset > 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_scroll.hasClients) return;
+        _scroll.jumpTo(
+          savedOffset.clamp(0.0, _scroll.position.maxScrollExtent),
+        );
+      });
+    }
   }
 
   @override
