@@ -230,9 +230,11 @@ Future<void> pickStateRegion(BuildContext context, AppController controller) {
         for (final s in controller.services.states)
           RegionChoice(id: s.code, title: s.name, count: s.recordCount),
       ],
+      // Clearing every state also clears its counties. Choosing a county
+      // first (with no state) still goes through the county picker.
       onChanged: (next) => controller.setRegions(
         stateCodes: next,
-        countyFips: controller.filter.counties,
+        countyFips: next.isEmpty ? const [] : controller.filter.counties,
       ),
     ),
   );

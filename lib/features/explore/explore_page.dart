@@ -20,15 +20,20 @@ class ExplorePage extends StatefulWidget {
 class _ExplorePageState extends State<ExplorePage> {
   final _search = TextEditingController();
   final _scroll = ScrollController();
+  late AppController _controller;
+  bool _restoringScroll = false;
 
   @override
   void initState() {
     super.initState();
-    final controller = context.read<AppController>();
+    final controller = _controller = context.read<AppController>();
     // Show the restored search text.
     _search.text = controller.filter.text ?? '';
     final savedOffset = controller.takeExploreScroll();
+    _restoringScroll = savedOffset != null && savedOffset > 0;
     _scroll.addListener(() {
+      // Keep the saved position until the restore has reached it.
+      if (_restoringScroll) return;
       if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 240) {
         context.read<AppController>().loadMore();
       }
@@ -36,21 +41,129 @@ class _ExplorePageState extends State<ExplorePage> {
         _scroll.position.pixels,
       );
     });
-    if (savedOffset != null && savedOffset > 0) {
+    if (_restoringScroll) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || !_scroll.hasClients) return;
-        _scroll.jumpTo(
-          savedOffset.clamp(0.0, _scroll.position.maxScrollExtent),
-        );
+        _restoreScroll(savedOffset!);
       });
+    }
+  }
+
+  /// Flutter may keep the previous estimated scroll extent while additional
+  /// rows are appended to a list that is still at the top. Estimate the
+  /// available extent from the tiles that have actually been laid out.
+  double _availableScrollExtent() {
+    final position = _scroll.position;
+    var height = 0.0;
+    var count = 0;
+    void visit(Element element) {
+      if (element.widget is FrequencyTile) {
+        final box = element.findRenderObject();
+        if (box is RenderBox && box.hasSize) {
+          height += box.size.height;
+          count++;
+        }
+        return;
+      }
+      element.visitChildElements(visit);
+    }
+
+    context.visitChildElements(visit);
+    if (count == 0) return position.maxScrollExtent;
+    final estimated =
+        height / count * _controller.page.length - position.viewportDimension;
+    return estimated > position.maxScrollExtent
+        ? estimated
+        : position.maxScrollExtent;
+  }
+
+  Future<void> _nextFrame() {
+    WidgetsBinding.instance.scheduleFrame();
+    return WidgetsBinding.instance.endOfFrame;
+  }
+
+  /// Loads further pages until the list reaches [savedOffset] or runs out of
+  /// rows, then jumps once.
+  Future<void> _restoreScroll(double savedOffset) async {
+    final controller = _controller;
+    while (mounted && controller.loading) {
+      await _nextFrame();
+    }
+    if (!mounted) return;
+
+    while (mounted && _scroll.hasClients) {
+      if (_availableScrollExtent() >= savedOffset) break;
+      if (controller.page.length >= controller.total) break;
+      final before = controller.page.length;
+      await controller.loadMore();
+      if (!mounted) return;
+      await _nextFrame();
+      if (!mounted) return;
+      if (controller.page.length <= before) break;
+    }
+    if (!mounted) return;
+
+    if (_scroll.hasClients) {
+      // Ensure newly loaded rows are present before restoring the position.
+      await _nextFrame();
+      if (!mounted) return;
+      if (_scroll.hasClients) {
+        // Don't clamp to a possibly stale extent; layout corrects the offset
+        // to the real end once the loaded rows have been measured.
+        _scroll.jumpTo(savedOffset);
+        await _nextFrame();
+        if (!mounted) return;
+
+        // Tile heights vary. If the estimate was short, load a little more.
+        while (mounted &&
+            _scroll.hasClients &&
+            _scroll.position.maxScrollExtent + 0.5 < savedOffset &&
+            controller.page.length < controller.total) {
+          final before = controller.page.length;
+          await controller.loadMore();
+          if (!mounted) return;
+          await _nextFrame();
+          if (!mounted) return;
+          if (controller.page.length <= before) break;
+          _scroll.jumpTo(savedOffset);
+          await _nextFrame();
+          if (!mounted) return;
+        }
+
+        if (_scroll.hasClients &&
+            _scroll.position.pixels > _scroll.position.maxScrollExtent) {
+          _scroll.jumpTo(_scroll.position.maxScrollExtent);
+          await _nextFrame();
+          if (!mounted) return;
+        }
+      }
+    }
+    _restoringScroll = false;
+    if (_scroll.hasClients) {
+      controller.rememberExploreScroll(_scroll.position.pixels);
     }
   }
 
   @override
   void dispose() {
+    if (_restoringScroll) _controller.deferExploreScrollRestore();
     _search.dispose();
     _scroll.dispose();
     super.dispose();
+  }
+
+  String _regionLabel(AppController controller) {
+    final counties = controller.selectedCounties;
+    final labels = counties.isNotEmpty
+        ? [
+            for (final c in counties) '${c.name}, ${c.stateCode}',
+            // States included in full alongside the chosen counties.
+            for (final s in controller.selectedStates)
+              if (!counties.any((c) => c.stateCode == s.code)) s.name,
+          ]
+        : [for (final s in controller.selectedStates) s.name];
+    return labels.length == 1
+        ? labels.first
+        : '${labels.first} + ${labels.length - 1} more';
   }
 
   void _submitSearch(AppController controller, String value) {
@@ -114,13 +227,12 @@ class _ExplorePageState extends State<ExplorePage> {
                     ),
                   ),
                 ),
-                if (controller.selectedCounty != null ||
-                    controller.selectedState != null)
+                if (controller.selectedCounties.isNotEmpty ||
+                    controller.selectedStates.isNotEmpty)
                   Flexible(
                     child: Text(
-                      controller.selectedCounty != null
-                          ? '${controller.selectedCounty!.name}, ${controller.selectedCounty!.stateCode}'
-                          : controller.selectedState!.name,
+                      _regionLabel(controller),
+                      key: const ValueKey('explore-region-label'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -132,6 +244,39 @@ class _ExplorePageState extends State<ExplorePage> {
               ],
             ),
           ),
+          if (controller.searchOutsideRegion != null)
+            Padding(
+              key: const ValueKey('explore-outside-state-hint'),
+              padding: const EdgeInsets.fromLTRB(
+                AppTheme.pageInset,
+                8,
+                AppTheme.pageInset,
+                0,
+              ),
+              child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                children: [
+                  Text(
+                    controller.searchingAcrossStates
+                        ? 'Searching all states for ${controller.searchOutsideRegion}. Your location filters are unchanged.'
+                        : '${controller.searchOutsideRegion} is outside your State filter.',
+                    style: TextStyle(color: AppTheme.textSecondary),
+                  ),
+                  TextButton(
+                    key: const ValueKey('explore-search-all-states'),
+                    onPressed: () => controller.setSearchAcrossStates(
+                      !controller.searchingAcrossStates,
+                    ),
+                    child: Text(
+                      controller.searchingAcrossStates
+                          ? 'Undo'
+                          : 'Search all states?',
+                    ),
+                  ),
+                ],
+              ),
+            ),
           Expanded(
             child: controller.loading && controller.page.isEmpty
                 ? const _LoadingList()

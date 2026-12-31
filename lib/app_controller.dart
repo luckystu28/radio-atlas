@@ -15,6 +15,7 @@ import 'data/importers/json_importer.dart';
 import 'data/importers/sqlite_importer.dart';
 import 'data/catalog/catalog_update_service.dart';
 import 'data/db/app_database.dart';
+import 'data/db/city_query.dart';
 import 'data/models/frequency_record.dart';
 import 'data/models/pack_info.dart';
 import 'data/models/query_filter.dart';
@@ -158,6 +159,9 @@ class AppController extends ChangeNotifier {
     _scheduleSave();
   }
 
+  /// Explore was closed before its saved scroll position was restored.
+  void deferExploreScrollRestore() => _exploreScrollRestored = false;
+
   /// Saved Explore offset, returned only the first time it is asked for.
   double? takeExploreScroll() {
     if (_exploreScrollRestored) return null;
@@ -210,6 +214,43 @@ class AppController extends ChangeNotifier {
     super.dispose();
   }
 
+  // Temporary override for one Explore search. Never changes or saves filter.
+  String? _searchAcrossStatesText;
+
+  /// The submitted "City, ST" search when its state is outside the selected
+  /// State/County filters; otherwise null.
+  String? get searchOutsideRegion {
+    final text = filter.text;
+    if (text == null || text.trim().isEmpty) return null;
+    final code = CityQueryParser.parse(text).stateCode;
+    if (code == null) return null;
+    final states = filter.states;
+    final counties = selectedCounties;
+    if (states.isEmpty && counties.isEmpty) return null;
+    final included = counties.isEmpty
+        ? states.contains(code)
+        : counties.any((c) => c.stateCode == code) ||
+              states.contains(code) &&
+                  !counties.any((c) => c.stateCode == code);
+    return included ? null : text.trim();
+  }
+
+  bool get searchingAcrossStates =>
+      _searchAcrossStatesText != null &&
+      _searchAcrossStatesText == filter.text &&
+      searchOutsideRegion != null;
+
+  FrequencyQuery get _exploreQuery => searchingAcrossStates
+      ? filter.copyWith(clearState: true, clearCounty: true)
+      : filter;
+
+  void setSearchAcrossStates(bool enabled) {
+    _searchAcrossStatesText = enabled && searchOutsideRegion != null
+        ? filter.text
+        : null;
+    refresh();
+  }
+
   Future<void> refresh() async {
     loading = true;
     error = null;
@@ -217,7 +258,11 @@ class AppController extends ChangeNotifier {
     notifyListeners();
     try {
       final result = services.db.query(
-        filter.copyWith(origin: observer, limit: filter.limit, offset: 0),
+        _exploreQuery.copyWith(
+          origin: observer,
+          limit: filter.limit,
+          offset: 0,
+        ),
       );
       page = result.items;
       total = result.total;
@@ -232,7 +277,7 @@ class AppController extends ChangeNotifier {
   Future<void> loadMore() async {
     if (page.length >= total) return;
     final result = services.db.query(
-      filter.copyWith(
+      _exploreQuery.copyWith(
         origin: observer,
         offset: page.length,
         limit: filter.limit,
@@ -243,6 +288,11 @@ class AppController extends ChangeNotifier {
   }
 
   void updateFilter(FrequencyQuery next) {
+    if (next.text != filter.text ||
+        !listEquals(next.states, filter.states) ||
+        !listEquals(next.counties, filter.counties)) {
+      _searchAcrossStatesText = null;
+    }
     filter = next;
     refresh();
   }
