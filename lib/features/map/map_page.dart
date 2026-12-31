@@ -52,7 +52,7 @@ class _MapPageState extends State<MapPage> {
     _ready = true;
     final controller = context.read<AppController>();
     final region =
-        '${controller.filter.stateCode}|${controller.filter.countyFips}';
+        controller.regionKey;
     // The page is recreated when switching tabs, so compare with the region
     // the camera showed the last time Map was open.
     final changedWhileAway =
@@ -99,7 +99,7 @@ class _MapPageState extends State<MapPage> {
     final bounds = controller.selectedBounds;
     if (!_ready) return;
     controller.mapCameraRegion =
-        '${controller.filter.stateCode}|${controller.filter.countyFips}';
+        controller.regionKey;
     if (bounds == null) {
       _map.move(const LatLng(39.5, -98.35), 3.6);
     } else {
@@ -134,7 +134,7 @@ class _MapPageState extends State<MapPage> {
     var sites = <SiteGroup>[];
     var bubbles = <_Bubble>[];
     if (camera.zoom >= _siteZoom ||
-        controller.filter.countyFips != null ||
+        controller.filter.counties.isNotEmpty ||
         controller.filter.receivableOnly) {
       sites = controller.sitesIn(view);
     } else {
@@ -260,7 +260,7 @@ class _MapPageState extends State<MapPage> {
     }
     // State/County now live in the Filters sheet: jump the camera when they change.
     final region =
-        '${controller.filter.stateCode}|${controller.filter.countyFips}';
+        controller.regionKey;
     if (!_regionSeen) {
       _regionSeen = true;
       _shownRegion = region;
@@ -279,7 +279,7 @@ class _MapPageState extends State<MapPage> {
 
     TileLayer tiles({bool labels = false}) => TileLayer(
       key: ValueKey('${style.name}-$labels'),
-      urlTemplate: labels ? style.labelsUrl : style.url,
+      urlTemplate: style.url,
       userAgentPackageName: 'com.radioatlas.radio_atlas',
       maxNativeZoom: style.maxNativeZoom,
       tileProvider: placeholder
@@ -294,20 +294,13 @@ class _MapPageState extends State<MapPage> {
         showLogo: true,
         intensity: 0.6,
         actions: [
-          PopupMenuButton<MapStyle>(
-            tooltip: 'Map style',
-            icon: const Icon(Icons.layers),
-            initialValue: style,
-            onSelected: controller.setMapStyle,
-            itemBuilder: (_) => [
-              for (final s in MapStyle.values)
-                CheckedPopupMenuItem(
-                  value: s,
-                  checked: s == style,
-                  child: Text(s.label),
-                ),
-            ],
-          ),
+          if (MapStyle.values.length > 1)
+            MapLayerPicker<MapStyle>(
+              styles: MapStyle.values,
+              selected: style,
+              labelOf: (s) => s.label,
+              onSelected: controller.setMapStyle,
+            ),
           IconButton(
             tooltip: 'Go to my location',
             onPressed: () => _locate(move: true),
@@ -370,7 +363,6 @@ class _MapPageState extends State<MapPage> {
                       ),
                       children: [
                         tiles(),
-                        if (style.labelsUrl != null) tiles(labels: true),
                         if (selected != null &&
                             selected.hasLocation &&
                             range != null)
@@ -682,6 +674,41 @@ class _SelectedChannelBar extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Lets the user choose a basemap only when there is more than one.
+class MapLayerPicker<T> extends StatelessWidget {
+  const MapLayerPicker({
+    super.key,
+    required this.styles,
+    required this.selected,
+    required this.labelOf,
+    required this.onSelected,
+  });
+
+  final List<T> styles;
+  final T selected;
+  final String Function(T) labelOf;
+  final ValueChanged<T> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    if (styles.length < 2) return const SizedBox.shrink();
+    return PopupMenuButton<T>(
+      tooltip: 'Map style',
+      icon: const Icon(Icons.layers),
+      initialValue: styles.contains(selected) ? selected : null,
+      onSelected: onSelected,
+      itemBuilder: (_) => [
+        for (final s in styles)
+          CheckedPopupMenuItem<T>(
+            value: s,
+            checked: s == selected,
+            child: Text(labelOf(s)),
+          ),
+      ],
     );
   }
 }

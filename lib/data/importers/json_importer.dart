@@ -16,7 +16,12 @@ class JsonImporter {
       throw const FormatException('JSON import expects a list or {records:[...]}');
     }
     return records.map((raw) {
-      final record = FrequencyRecord.fromJson(Map<String, dynamic>.from(raw as Map));
+      if (raw is! Map) {
+        throw const FormatException('Every JSON import record must be an object');
+      }
+      final record = FrequencyRecord.fromJson(<String, dynamic>{
+        for (final entry in raw.entries) entry.key.toString(): entry.value,
+      });
       return record.copyWith(packId: packId ?? record.packId ?? 'import-json');
     }).toList();
   }

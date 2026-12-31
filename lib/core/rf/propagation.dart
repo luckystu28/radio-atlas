@@ -71,10 +71,10 @@ class RfPropagation {
         aHm +
         (44.9 - 6.55 * _log10(hb)) * _log10(d);
     if (terrain == TerrainPreset.suburban) {
-      lu -= 2 * math.pow(_log10(f / 28.0), 2) - 5.4;
+      lu = lu - 2 * math.pow(_log10(f / 28.0), 2) - 5.4;
     } else if (terrain == TerrainPreset.rural ||
         terrain == TerrainPreset.lineOfSight) {
-      lu -= 4.78 * math.pow(_log10(f), 2) + 18.33 * _log10(f) - 40.94;
+      lu = lu - 4.78 * math.pow(_log10(f), 2) + 18.33 * _log10(f) - 40.94;
     }
     return lu;
   }
@@ -89,9 +89,9 @@ class RfPropagation {
     final d = math.max(distanceKm, 0.1);
     final hb = math.max(txHeightM, 1.0);
     final hm = math.max(rxHeightM, 1.0);
-    return 117 +
+    return 87.96 +
         40 * _log10(d) +
-        20 * _log10(freqMhz) -
+        20 * _log10(math.max(freqMhz, 0.1)) -
         20 * _log10(hb) -
         20 * _log10(hm);
   }

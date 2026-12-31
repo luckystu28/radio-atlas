@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import '../../core/geo/geo_math.dart';
 import '../../core/network/network_gate.dart';
 import '../catalog/bundled_catalog.dart';
+import '../catalog/catalog_seeder.dart';
 import '../db/app_database.dart';
 import '../importers/sqlite_importer.dart';
 import '../models/frequency_record.dart';
@@ -21,25 +22,27 @@ class PackManager {
     required this.tileCache,
     required this.index,
     required this.loadState,
+    this.cachedStateVersion,
   });
 
   AppDatabase db;
   final Directory rootDir;
   final NetworkGate networkGate;
   final TileCache tileCache;
-  final CatalogIndex index;
+  CatalogIndex index;
   final StateBytesLoader loadState;
+  final String? Function(String code)? cachedStateVersion;
 
   final Map<String, bool> _paused = {};
   final Map<String, PackInfo> _active = {};
 
   Directory get packsDir => Directory(p.join(rootDir.path, 'packs'));
 
-    void replaceDatabase(AppDatabase next) {
+  void replaceDatabase(AppDatabase next) {
     db = next;
   }
 
-Future<void> ensureReady() async {
+  Future<void> ensureReady() async {
     if (!packsDir.existsSync()) packsDir.createSync(recursive: true);
     await tileCache.ensureReady();
   }
@@ -74,10 +77,14 @@ Future<void> ensureReady() async {
         );
       }
       final id = 'state-${state.code}';
-      final done = counties.where((c) => c.status == PackStatus.installed).toList();
+      final done = counties
+          .where((c) => c.status == PackStatus.installed)
+          .toList();
       final row = _active[id] ?? rows[id];
-      final busy = row != null &&
-          (row.status == PackStatus.downloading || row.status == PackStatus.paused);
+      final busy =
+          row != null &&
+          (row.status == PackStatus.downloading ||
+              row.status == PackStatus.paused);
       items.add(
         PackInfo(
           packId: id,
@@ -87,7 +94,9 @@ Future<void> ensureReady() async {
           recordCount: state.recordCount,
           estimatedBytes: state.recordCount * perRecord,
           actualBytes: done.fold(0, (sum, c) => sum + c.actualBytes),
-          tileBytes: (row?.tileBytes ?? 0) + counties.fold(0, (sum, c) => sum + c.tileBytes),
+          tileBytes:
+              (row?.tileBytes ?? 0) +
+              counties.fold(0, (sum, c) => sum + c.tileBytes),
           status: busy
               ? row.status
               : done.length == counties.length
@@ -116,6 +125,7 @@ Future<void> ensureReady() async {
       onProgress?.call(next);
     }
 
+    String? downloadedVersion;
     PackInfo finish(PackInfo done) {
       _active.remove(packId);
       db.upsertPack(done);
@@ -124,7 +134,9 @@ Future<void> ensureReady() async {
     }
 
     if (refs.isEmpty) {
-      return finish(info.copyWith(status: PackStatus.error, error: 'Unknown pack $packId.'));
+      return finish(
+        info.copyWith(status: PackStatus.error, error: 'Unknown pack $packId.'),
+      );
     }
     emit(info.copyWith(status: PackStatus.downloading, progress: 0.02));
 
@@ -137,8 +149,10 @@ Future<void> ensureReady() async {
       if (wanted.isNotEmpty) {
         final stateCode = refs.first.stateCode;
         final byCounty = <String, List<FrequencyRecord>>{};
+        final bytes = await loadState(stateCode);
+        downloadedVersion = cachedStateVersion?.call(stateCode);
         StatePackReader(
-          await loadState(stateCode),
+          bytes,
           stateCode: stateCode,
           counties: index.packOrder(stateCode),
           services: index.services,
@@ -161,7 +175,8 @@ Future<void> ensureReady() async {
             emit(
               info.copyWith(
                 status: PackStatus.downloading,
-                progress: 0.05 + 0.6 * (i + at / (rows.length + 1)) / wanted.length,
+                progress:
+                    0.05 + 0.6 * (i + at / (rows.length + 1)) / wanted.length,
               ),
             );
             await Future<void>.delayed(Duration.zero);
@@ -207,8 +222,32 @@ Future<void> ensureReady() async {
           ),
         );
         info = info.copyWith(tileBytes: result.bytes);
-        if (result.paused) return finish(info.copyWith(status: PackStatus.paused));
-        if (result.bytes == 0) note = 'Channels are saved. The map did not download; try again online.';
+        if (result.paused) {
+          return finish(info.copyWith(status: PackStatus.paused));
+        }
+        if (result.bytes == 0) {
+          note =
+              'Channels are saved. The map did not download; try again online.';
+        }
+      }
+      if (refs.isNotEmpty) {
+        final stateCode = refs.first.stateCode;
+        final nextLoaded = db.loadedStates().toSet();
+        if (wanted.isNotEmpty || !nextLoaded.contains(stateCode)) {
+          CatalogSeeder.preserveStateVersions(db);
+          final key = CatalogSeeder.stateVersionKey(stateCode);
+          final previous = nextLoaded.contains(stateCode)
+              ? db.getMeta(key)
+              : null;
+          final version =
+              downloadedVersion ??
+              (previous != null && previous.isNotEmpty
+                  ? previous
+                  : (db.getMeta(CatalogSeeder.versionKey) ?? index.version));
+          db.setMeta(key, version);
+        }
+        nextLoaded.add(stateCode);
+        db.setLoadedStates(nextLoaded);
       }
       final records = refs.fold(0, (sum, r) => sum + r.recordCount);
       return finish(
@@ -229,20 +268,57 @@ Future<void> ensureReady() async {
     }
   }
 
-  Future<PackInfo> resume(String packId, {void Function(PackInfo pack)? onProgress}) {
+  Future<PackInfo> resume(
+    String packId, {
+    void Function(PackInfo pack)? onProgress,
+  }) {
     _paused.remove(packId);
     return installPack(packId, onProgress: onProgress);
   }
 
   void pause(String packId) => _paused[packId] = true;
 
-  Future<void> deletePack(String packId) async {
-    for (final ref in _refs(packId)) {
-      db.deletePackRecords(ref.packId);
+  Future<void> deletePack(
+    String packId, {
+    bool preserveFavorites = false,
+  }) async {
+    final refs = _refs(packId);
+    for (final ref in refs) {
+      db.deletePackRecords(ref.packId, preserveFavorites: preserveFavorites);
       db.deletePackRow(ref.packId);
       await Future<void>.delayed(Duration.zero);
     }
     db.deletePackRow(packId);
+    if (packId.startsWith('state-') && refs.isNotEmpty) {
+      final stateCode = refs.first.stateCode;
+      final nextLoaded = db.loadedStates().toSet()..remove(stateCode);
+      db.setLoadedStates(nextLoaded);
+      if (isValidStateCode(stateCode)) {
+        db.raw.execute('DELETE FROM meta WHERE key = ?', [
+          CatalogSeeder.stateVersionKey(stateCode),
+        ]);
+        for (final cached in [
+          File(
+            p.join(rootDir.path, 'catalog_cache', 'state-$stateCode.version'),
+          ),
+          File(p.join(rootDir.path, 'catalog_cache', 'state-$stateCode.bin')),
+          File(p.join(rootDir.path, 'catalog_cache', '$stateCode.bin')),
+          File(
+            p.join(
+              rootDir.path,
+              'catalog_downloads',
+              'state-$stateCode.bin.part',
+            ),
+          ),
+        ]) {
+          if (cached.existsSync()) {
+            try {
+              cached.deleteSync();
+            } catch (_) {}
+          }
+        }
+      }
+    }
   }
 
   Future<int> importSqlitePack(String path, {String? packId}) async {
@@ -286,7 +362,9 @@ Future<void> ensureReady() async {
   }
 
   PackInfo _start(String packId, List<CountyRef> refs) {
-    final county = packId.startsWith('state-') || refs.isEmpty ? null : refs.first;
+    final county = packId.startsWith('state-') || refs.isEmpty
+        ? null
+        : refs.first;
     final old = db.packById(packId);
     return PackInfo(
       packId: packId,

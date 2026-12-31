@@ -64,9 +64,23 @@ jobs:
           done
           # NIFOG text extract (public-domain CISA/DHS FOG); PDF URL is unstable so ship fixtures.
           cp tools/catalog/fixtures/nif.txt "$DATA/nif.txt"
-          # USCG marine VHF table as published at MarineWaypoints (public-domain gov data).
-          curl -fsSL -o "$DATA/marine.html" "https://www.marinewaypoints.com/learn/vhf.shtml" \
+          # Official US Coast Guard Navigation Center (NAVCEN) marine VHF table.
+          curl -fsSL -o "$DATA/marine.html" "https://www.navcen.uscg.gov/us-vhf-channel-information" \
             || cp tools/catalog/fixtures/marine.html "$DATA/marine.html"
+          python - "$DATA/marine.html" <<'PY'
+import shutil, sys
+sys.path.insert(0, "tools/catalog")
+from build_catalog import MarineTable
+path = sys.argv[1]
+parser = MarineTable()
+try:
+    parser.feed(open(path, encoding="latin-1").read())
+    parser.close()
+except ValueError:
+    parser.rows = []
+if not parser.rows:
+    shutil.copyfile("tools/catalog/fixtures/marine.html", path)
+PY
           test -s "$DATA/nif.txt"
           test -s "$DATA/marine.html"
           ls -lah "$DATA" | head
@@ -89,7 +103,7 @@ jobs:
           python tools/catalog/build_catalog.py --data "$DATA" --out "$OUT"
           test -f "$OUT/catalog.json"
 
-      - name: Build pack + manifest
+      - name: Build per-state packs + compatibility zip + manifest
         id: pack
         env:
           OUT: ${{ runner.temp }}/catalog-out
@@ -97,24 +111,65 @@ jobs:
           set -euo pipefail
           VERSION=$(python -c "import json,os; print(json.load(open(os.environ['OUT']+'/catalog.json'))['version'])")
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          mkdir -p /tmp/catalog-pack
+          rm -rf /tmp/catalog-pack /tmp/catalog-assets
+          mkdir -p /tmp/catalog-pack /tmp/catalog-assets
           cp "$OUT/catalog.json" /tmp/catalog-pack/
           cp "$OUT"/*.bin /tmp/catalog-pack/
           ( cd /tmp/catalog-pack && zip -qr /tmp/catalog-pack.zip . )
+          # Copy individual per-state packs alongside compatibility zip.
+          cp "$OUT/catalog.json" /tmp/catalog-assets/catalog.json
+          cp "$OUT/US.bin" /tmp/catalog-assets/US.bin
+          for f in "$OUT"/*.bin; do
+            base=$(basename "$f")
+            if [ "$base" != "US.bin" ]; then
+              cp "$f" "/tmp/catalog-assets/state-$base"
+            fi
+          done
           SHA=$(sha256sum /tmp/catalog-pack.zip | awk '{print $1}')
-          PACK_URL="https://github.com/${{ github.repository }}/releases/download/catalog-latest/catalog-pack.zip"
-          export VERSION SHA PACK_URL
+          BASE_URL="https://github.com/${{ github.repository }}/releases/download/catalog-latest"
+          PACK_URL="$BASE_URL/catalog-pack.zip"
+          export VERSION SHA PACK_URL BASE_URL
           python - <<'PY'
-          import json, pathlib, datetime, os
+          import datetime, hashlib, json, os, pathlib
+
+          out = pathlib.Path(os.environ["OUT"])
+          assets = pathlib.Path("/tmp/catalog-assets")
+          base_url = os.environ["BASE_URL"]
+          version = os.environ["VERSION"]
+          catalog = json.loads((out / "catalog.json").read_text())
+
+          def file_entry(path: pathlib.Path, extra=None):
+              data = path.read_bytes()
+              entry = {
+                  "file": path.name,
+                  "url": f"{base_url}/{path.name}",
+                  "sha256": hashlib.sha256(data).hexdigest(),
+                  "size": len(data),
+                  "version": version,
+              }
+              if extra:
+                  entry.update(extra)
+              return entry
+
+          states = {}
+          for st in catalog["states"]:
+              code = st["code"]
+              p = assets / f"state-{code}.bin"
+              states[code] = file_entry(p, {"count": st["count"]})
+
           manifest = {
-              "catalog_version": os.environ["VERSION"],
-              "version": os.environ["VERSION"],
+              "catalog_version": version,
+              "version": version,
               "sha256": os.environ["SHA"],
               "pack_url": os.environ["PACK_URL"],
+              "pack_size": pathlib.Path("/tmp/catalog-pack.zip").stat().st_size,
               "published_at": datetime.datetime.utcnow().isoformat() + "Z",
+              "catalog_json": file_entry(assets / "catalog.json"),
+              "us": file_entry(assets / "US.bin", {"count": catalog.get("national", 0)}),
+              "states": states,
           }
           pathlib.Path("/tmp/manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
-          print(json.dumps(manifest, indent=2))
+          print(f"Manifest written: version={version}, states={len(states)}")
           PY
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
 
@@ -127,12 +182,14 @@ jobs:
           if ! gh release view catalog-latest >/dev/null 2>&1; then
             gh release create catalog-latest \
               --title "Catalog latest ($VERSION)" \
-              --notes "Rolling offline catalog snapshot. Updated by refresh-catalog.yml (manual + weekly). Does not push to main." \
+              --notes "Rolling offline catalog snapshot (per-state packs + compatibility zip). Updated by refresh-catalog.yml (manual + weekly). Does not push to main." \
               --latest=false
           else
             gh release edit catalog-latest --title "Catalog latest ($VERSION)" || true
           fi
           gh release upload catalog-latest \
-            /tmp/manifest.json \
             /tmp/catalog-pack.zip \
+            /tmp/catalog-assets/* \
             --clobber
+          # Publish the manifest last, after every asset it references exists.
+          gh release upload catalog-latest /tmp/manifest.json --clobber

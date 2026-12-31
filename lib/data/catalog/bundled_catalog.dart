@@ -9,6 +9,22 @@ import '../models/pack_info.dart';
 const nationwideFips = '00000';
 const nationwideState = 'US';
 
+final RegExp _stateCodePattern = RegExp(r'^[A-Z]{2}$');
+final RegExp _asciiStateCodePattern = RegExp(r'^[A-Za-z]{2}$');
+
+/// Whether [code] is exactly two uppercase ASCII letters.
+bool isValidStateCode(String code) =>
+    code.length == 2 && _stateCodePattern.hasMatch(code);
+
+/// Normalizes a caller-supplied ASCII state code, rejecting anything unsafe.
+String normalizeStateCode(String code) {
+  if (code.length == 2 && _asciiStateCodePattern.hasMatch(code)) {
+    final upper = code.toUpperCase();
+    if (isValidStateCode(upper)) return upper;
+  }
+  throw ArgumentError.value(code, 'stateCode', 'Invalid state code');
+}
+
 /// Every state, every county and how many bundled channels each one has.
 class CatalogIndex {
   CatalogIndex({
@@ -30,12 +46,14 @@ class CatalogIndex {
     final counties = <CountyRef>[];
     for (final raw in (map['states'] as List).cast<Map<String, dynamic>>()) {
       final code = raw['code'] as String;
+      if (!isValidStateCode(code)) continue;
       states.add(
         StateRef(
           code: code,
           name: raw['name'] as String,
           fips: raw['fips'] as String,
           recordCount: raw['count'] as int,
+          downloadBytes: (raw['bytes'] as num?)?.toInt() ?? 0,
         ),
       );
       for (final c in (raw['counties'] as List).cast<List<dynamic>>()) {
@@ -82,6 +100,38 @@ class CatalogIndex {
   final Map<String, int> recordsBySource;
   final Map<String, List<CountyRef>> countiesByState;
   final Map<String, CountyRef> byFips;
+
+  StateRef? stateByCode(String code) {
+    for (final s in states) {
+      if (s.code == code) return s;
+    }
+    return null;
+  }
+
+  /// Approximate compressed download size in bytes for the selected states.
+  int estimatedDownloadBytes(Iterable<String> stateCodes) {
+    final wanted = stateCodes.toSet();
+    var total = 0;
+    for (final s in states) {
+      if (wanted.contains(s.code)) total += s.downloadBytes;
+    }
+    return total;
+  }
+
+  /// Approximate on-device SQLite storage in bytes for the selected states.
+  /// The 2026.12.29 catalog measured about 454–463 bytes per record for both
+  /// Pennsylvania and the full US catalog.
+  int estimatedStorageBytes(
+    Iterable<String> stateCodes, {
+    int bytesPerRecord = 455,
+  }) {
+    final wanted = stateCodes.toSet();
+    var rows = 0;
+    for (final s in states) {
+      if (wanted.contains(s.code)) rows += s.recordCount;
+    }
+    return rows * bytesPerRecord;
+  }
 
   /// Counties in the order the packed files refer to them.
   List<({String fips, String name})> packOrder(String stateCode) =>
@@ -236,7 +286,9 @@ class StatePackReader {
             latitude: lat[h] == 0 ? null : latAcc / 1e4,
             longitude: lon[h] == 0 ? null : lonAcc / 1e4,
             erpWatts: erpValues[erpIdx[row]],
-            haatMeters: haat[row] == 0 ? null : _unzig(haat[row] - 1).toDouble(),
+            haatMeters: haat[row] == 0
+                ? null
+                : _unzig(haat[row] - 1).toDouble(),
             source: sources[source[h]],
             packId: '$stateCode-${ref.fips}',
             notes: text(notes[noteIdx[row]]),

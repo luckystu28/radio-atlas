@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import 'app_controller.dart';
 import 'core/theme/app_theme.dart';
+import 'features/legal/terms.dart';
+import 'features/setup/first_launch_setup_page.dart';
 import 'features/shell/home_shell.dart';
 
 class RadioAtlasApp extends StatefulWidget {
@@ -12,7 +16,8 @@ class RadioAtlasApp extends StatefulWidget {
   State<RadioAtlasApp> createState() => _RadioAtlasAppState();
 }
 
-class _RadioAtlasAppState extends State<RadioAtlasApp> with WidgetsBindingObserver {
+class _RadioAtlasAppState extends State<RadioAtlasApp>
+    with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
@@ -26,6 +31,18 @@ class _RadioAtlasAppState extends State<RadioAtlasApp> with WidgetsBindingObserv
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(context.read<AppController>().processDeferredWifiDownloads());
+    } else if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      unawaited(context.read<AppController>().saveLastView());
+    }
+  }
+
+  @override
   void didChangePlatformBrightness() {
     final controller = context.read<AppController>();
     controller.setPlatformBrightness(
@@ -36,7 +53,8 @@ class _RadioAtlasAppState extends State<RadioAtlasApp> with WidgetsBindingObserv
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<AppController>();
-    final platform = MediaQuery.maybePlatformBrightnessOf(context) ??
+    final platform =
+        MediaQuery.maybePlatformBrightnessOf(context) ??
         WidgetsBinding.instance.platformDispatcher.platformBrightness;
     if (platform != controller.platformBrightness) {
       // Apply without notifying during build.
@@ -49,8 +67,13 @@ class _RadioAtlasAppState extends State<RadioAtlasApp> with WidgetsBindingObserv
       title: 'Radio Atlas',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.build(palette),
-      builder: (context, child) => ThemePaletteScope(palette: palette, child: child!),
-      home: const HomeShell(),
+      builder: (context, child) =>
+          ThemePaletteScope(palette: palette, child: child!),
+      home: TermsGate(
+        child: controller.services.needsFirstLaunchSetup
+            ? const FirstLaunchSetupPage()
+            : const HomeShell(),
+      ),
     );
   }
 }
@@ -59,7 +82,11 @@ class _RadioAtlasAppState extends State<RadioAtlasApp> with WidgetsBindingObserv
 /// const widgets that read colours from [AppTheme] without depending on
 /// the theme. Widget state (scroll positions, selected tab) is preserved.
 class ThemePaletteScope extends StatefulWidget {
-  const ThemePaletteScope({super.key, required this.palette, required this.child});
+  const ThemePaletteScope({
+    super.key,
+    required this.palette,
+    required this.child,
+  });
 
   final AtlasPalette palette;
   final Widget child;

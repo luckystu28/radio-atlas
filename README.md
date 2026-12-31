@@ -27,7 +27,7 @@ Radio Atlas helps scanner listeners, amateur radio operators, and SDR users find
 ## Features
 
 - **Search by state and county**: search by agency, callsign, city, or frequency, filter by service, and save favorites. The SQLite catalog uses WAL mode, composite indexes, FTS5 search, an R-tree, and pagination to handle large datasets.
-- **Map and estimated range**: see clustered transmitters and estimated coverage rings based on your GPS location or a dropped pin. Choose USGS Topo or Esri Street, Dark, and Satellite maps.
+- **Map and estimated range**: see clustered transmitters and estimated coverage rings based on your GPS location or a dropped pin. Uses the public-domain USGS Topo map.
 - **Offline packs**: save a county, a whole state, or your own imported pack. Pause, resume, and delete packs, cache map tiles, and monitor storage usage.
 - **Strict Offline Mode**: block all outbound HTTP requests, including map tiles.
 - **Imports and exports**: import CSV, JSON, CHIRP CSV, and SQLite packs. Generate programming files for handheld radios, scanners, and SDR software.
@@ -59,7 +59,7 @@ flutter build apk --release --split-per-abi
 flutter build ios --release --no-codesign
 ```
 
-APKs are written to `build/app/outputs/flutter-apk/`. Release Android builds currently use the debug signing key for local testing; configure your own signing key before distributing a release. Keep `android/key.properties` and keystore files out of version control.
+APKs are written to `build/app/outputs/flutter-apk/`. Release Android builds are signed only with the upload key, read from the gitignored `android/key.properties` file or the path in `KEY_PROPERTIES_PATH` (or Gradle property `-PradioAtlasKeyProperties`). Release builds fail if this configuration is missing or incomplete. Debug and profile builds do not need it. Keep the properties file and keystore out of version control.
 
 iOS uses location permission for the "receivable" filter. Android requests fine/coarse location and internet access; internet access is unused while Strict Offline Mode is on.
 
@@ -138,3 +138,17 @@ Bug reports, feature requests, and pull requests are welcome. Read [CONTRIBUTING
 ## License
 
 Radio Atlas is licensed under the **GNU General Public License v3.0**. See [LICENSE](LICENSE) for the full text. Bundled data, map tiles, and fonts remain subject to their respective terms; see [DATA_SOURCES.md](DATA_SOURCES.md).
+
+## Android backup
+
+Android Auto Backup and device-to-device transfer back up only app settings
+(SharedPreferences) and a small snapshot of favorite channels
+(`app_flutter/radio_atlas_favorites.json`, limited to 10 MB). The catalog database,
+downloaded state packs, map tile cache, staging files, and exported files are
+excluded by `android/app/src/main/res/xml/backup_rules.xml` (Android 11 and
+earlier) and `data_extraction_rules.xml` (Android 12 and later).
+
+On first launch after a restore, favorite channels are restored as individual
+favorites, and states can be downloaded again. Presets are generated on demand;
+files that the user exported are not included in the backup. Imported channels
+that are not favorites are not backed up.

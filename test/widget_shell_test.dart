@@ -137,12 +137,16 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('Delaware'));
     await tester.pumpAndSettle();
-    expect(controller.filter.stateCode, 'DE');
+    expect(controller.filter.states, ['DE']);
+    await tester.tap(find.byKey(const ValueKey('pick-done')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('filter-county')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Sussex County'));
     await tester.pumpAndSettle();
-    expect(controller.filter.countyFips, '10005');
+    expect(controller.filter.counties, ['10005']);
+    await tester.tap(find.byKey(const ValueKey('pick-done')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('filters-done')));
     await tester.pumpAndSettle();
     expect(
@@ -161,18 +165,13 @@ void main() {
     // Topo remains the default until a style is picked.
     expect(controller.mapStyle.name, 'topo');
     expect(find.textContaining('USGS'), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.layers));
-    await tester.pumpAndSettle();
-    // The text inside the menu item does not itself receive hit tests.
-    await tester.tap(
-      find.ancestor(
-        of: find.text('Satellite'),
-        matching: find.byWidgetPredicate((w) => w is CheckedPopupMenuItem),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(controller.mapStyle.name, 'satellite');
-    expect(find.textContaining('Maxar'), findsOneWidget);
+    expect(find.byIcon(Icons.layers), findsNothing);
+    expect(find.byTooltip('Map style'), findsNothing);
+    for (final removed in ['Street', 'Dark', 'Satellite']) {
+      expect(find.text(removed), findsNothing);
+    }
+    expect(controller.mapStyle.name, 'topo');
+    expect(find.textContaining('USGS The National Map'), findsOneWidget);
 
     await tester.tap(find.text('Offline'));
     await tester.pump(const Duration(milliseconds: 100));

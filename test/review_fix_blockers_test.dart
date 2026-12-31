@@ -535,24 +535,42 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('filters-button')));
       await tester.pumpAndSettle();
 
-      Future<void> openAndPick(Key key, String label) async {
-        await tester.ensureVisible(find.byKey(key));
+      // Multi-select groups clear through their own Clear button.
+      Future<void> clearGroup(String key) async {
+        final target = find.byKey(ValueKey(key));
+        await tester.scrollUntilVisible(
+          target,
+          200,
+          scrollable: find
+              .descendant(
+                of: find.byKey(const ValueKey('filters-sheet-list')),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        await tester.ensureVisible(target);
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(key));
-        await tester.pumpAndSettle();
-        expect(find.text(label), findsWidgets);
-        await tester.tap(find.text(label).last);
+        await tester.tap(target);
         await tester.pumpAndSettle();
       }
 
-      await openAndPick(const ValueKey('filter-service'), 'All services');
-      expect(controller.filter.serviceType, isNull);
+      controller.updateFilter(
+        controller.filter.copyWith(
+          serviceTypes: ['Amateur/Ham', 'Marine'],
+          hardwareProfiles: [HardwareProfile.marineVhf],
+          signalModes: [SignalModeFilter.dmr],
+        ),
+      );
+      await tester.pumpAndSettle();
 
-      await openAndPick(const ValueKey('filter-hardware'), 'Any hardware');
-      expect(controller.filter.hardwareProfile, isNull);
+      await clearGroup('filter-service-clear');
+      expect(controller.filter.services, isEmpty);
 
-      await openAndPick(const ValueKey('filter-signal-mode'), 'Any mode');
-      expect(controller.filter.signalMode, isNull);
+      await clearGroup('filter-hardware-clear');
+      expect(controller.filter.hardware, isEmpty);
+
+      await clearGroup('filter-signal-mode-clear');
+      expect(controller.filter.signals, isEmpty);
 
       db.close();
     });

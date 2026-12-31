@@ -20,7 +20,7 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> {
-  int index = 0;
+  late int index = context.read<AppController>().lastTab.clamp(0, 4);
 
   @override
   Widget build(BuildContext context) {
@@ -83,7 +83,10 @@ class _HomeShellState extends State<HomeShell> {
       ),
       bottomNavigationBar: _AtlasNavBar(
         index: index,
-        onSelected: (value) => setState(() => index = value),
+        onSelected: (value) {
+          context.read<AppController>().setLastTab(value);
+          setState(() => index = value);
+        },
       ),
     );
   }

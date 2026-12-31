@@ -1,7 +1,7 @@
 name: radio_atlas
-description: Offline-first US radio frequency explorer with county packs, maps, and estimated signal range.
+description: Offline-first US radio frequency explorer with downloadable states, maps, and estimated signal range.
 publish_to: "none"
-version: 1.4.1+6
+version: 1.4.2+2009
 
 environment:
   sdk: ^3.14.4
@@ -25,6 +25,7 @@ dependencies:
   shared_preferences: ^2.5.6
   collection: ^1.19.1
   crypto: ^3.0.8
+  package_info_plus: ^10.2.2
 
 dev_dependencies:
   flutter_test:
@@ -34,8 +35,14 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/catalog/
+    - assets/catalog/catalog.json
+    - assets/catalog/US.bin
     - assets/logo/radio_atlas_logo.png
+    - assets/fonts/Inter-OFL.txt
+    - assets/fonts/JetBrainsMono-OFL.txt
+    - assets/legal/terms.md
+    - assets/legal/GPL-3.0.txt
+    - assets/legal/before_you_start.md
   shaders:
     - shaders/fluted_glass.frag
   fonts:

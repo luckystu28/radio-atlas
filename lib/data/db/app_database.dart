@@ -1,3 +1,4 @@
+import 'dart:ffi';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -37,12 +38,17 @@ class AppDatabase {
     return app;
   }
 
+  static int mmapSizeForPointerSize(int pointerSize) =>
+      pointerSize == 4 ? 32 * 1024 * 1024 : 256 * 1024 * 1024;
+
   void _configure() {
     _db.execute('PRAGMA journal_mode=WAL;');
     _db.execute('PRAGMA synchronous=NORMAL;');
     _db.execute('PRAGMA temp_store=MEMORY;');
     _db.execute('PRAGMA cache_size=-32000;');
-    _db.execute('PRAGMA mmap_size=268435456;');
+    // Limit memory mapping on 32-bit ABIs, which have a smaller address space.
+    final mmapSize = mmapSizeForPointerSize(sizeOf<IntPtr>());
+    _db.execute('PRAGMA mmap_size=$mmapSize;');
     _db.execute('PRAGMA foreign_keys=ON;');
     _db.execute('PRAGMA busy_timeout=5000;');
   }
@@ -95,7 +101,9 @@ class AppDatabase {
   void beginBulkLoad() {
     setMeta('bulk_loading', '1');
     _runAll(RadioSchema.dropDerived);
-    _db.execute('CREATE TABLE IF NOT EXISTS kept_favorites(callsign TEXT, hz REAL, fips TEXT)');
+    _db.execute(
+      'CREATE TABLE IF NOT EXISTS kept_favorites(callsign TEXT, hz REAL, fips TEXT)',
+    );
     _db.execute('''
       INSERT INTO kept_favorites
       SELECT callsign, frequency_hz, county_fips FROM frequencies
@@ -110,7 +118,9 @@ class AppDatabase {
       "(source = 'builtin-sample' OR pack_id LIKE 'state-%' "
       "OR pack_id GLOB '[A-Z][A-Z]-[0-9][0-9][0-9][0-9][0-9]')";
 
-  int bulkInsert(void Function(void Function(FrequencyRecord record) emit) produce) {
+  int bulkInsert(
+    void Function(void Function(FrequencyRecord record) emit) produce,
+  ) {
     final stmt = _db.prepare(_insertSql);
     var n = 0;
     _db.execute('BEGIN IMMEDIATE');
@@ -141,18 +151,23 @@ class AppDatabase {
     _db.execute('ANALYZE');
     _db.execute('PRAGMA wal_checkpoint(TRUNCATE)');
     final count = frequencyCount();
-    if (count > 0) setMeta('bytes_per_record', '${databaseFileBytes() ~/ count}');
+    if (count > 0) {
+      setMeta('bytes_per_record', '${databaseFileBytes() ~/ count}');
+    }
   }
 
   /// Average on-disk cost of one channel, measured after the last full load.
-  int get bytesPerRecord => int.tryParse(getMeta('bytes_per_record') ?? '') ?? 350;
+  int get bytesPerRecord =>
+      int.tryParse(getMeta('bytes_per_record') ?? '') ?? 350;
 
   void markCatalogInstalled(CatalogIndex index, {List<String>? onlyStates}) {
     final now = DateTime.now().toUtc();
     final size = bytesPerRecord;
     _db.execute('BEGIN IMMEDIATE');
     for (final county in index.counties) {
-      if (onlyStates != null && !onlyStates.contains(county.stateCode)) continue;
+      if (onlyStates != null && !onlyStates.contains(county.stateCode)) {
+        continue;
+      }
       upsertPack(
         PackInfo(
           packId: county.packId,
@@ -193,6 +208,55 @@ class AppDatabase {
     return rows.first['value'] as String?;
   }
 
+  static const loadedStatesMetaKey = 'loaded_states';
+
+  /// Sorted list of state codes currently loaded on this device (excluding US).
+  /// On upgraded installs that predate [loadedStatesMetaKey], infers them from
+  /// existing catalog rows and persists the result.
+  List<String> loadedStates() {
+    final raw = getMeta(loadedStatesMetaKey);
+    if (raw != null) {
+      if (raw.trim().isEmpty) return const [];
+      return raw
+          .split(',')
+          .map((s) => s.trim().toUpperCase())
+          .where((s) => isValidStateCode(s) && s != 'US')
+          .toSet()
+          .toList()
+        ..sort();
+    }
+    final inferred = _db
+        .select(
+          "SELECT DISTINCT state_code FROM frequencies WHERE state_code IS NOT NULL AND state_code != '' AND state_code != 'US' ORDER BY state_code",
+        )
+        .map((r) => (r['state_code'] as String).toUpperCase())
+        .where(isValidStateCode)
+        .toList();
+    if (inferred.isNotEmpty) {
+      setLoadedStates(inferred);
+    }
+    return inferred;
+  }
+
+  void setLoadedStates(Iterable<String> codes) {
+    final sorted =
+        codes
+            .map((s) => s.trim().toUpperCase())
+            .where((s) => isValidStateCode(s) && s != 'US')
+            .toSet()
+            .toList()
+          ..sort();
+    setMeta(loadedStatesMetaKey, sorted.join(','));
+  }
+
+  int favoriteCountInState(String stateCode) {
+    final rows = _db.select(
+      'SELECT COUNT(*) AS n FROM frequencies WHERE state_code = ? AND is_favorite = 1',
+      [stateCode.toUpperCase()],
+    );
+    return rows.isEmpty ? 0 : (rows.first['n'] as int);
+  }
+
   static const _insertSql = '''
       INSERT INTO frequencies (
         frequency_hz, input_frequency_hz, offset_hz, mode, tone, dpl, nac, color_code,
@@ -202,31 +266,31 @@ class AppDatabase {
     ''';
 
   static List<Object?> _values(FrequencyRecord r) => [
-              r.frequencyHz,
-              r.inputFrequencyHz,
-              r.offsetHz,
-              r.mode,
-              r.tone,
-              r.dpl,
-              r.nac,
-              r.colorCode,
-              r.callsign,
-              r.licensee,
-              r.agency,
-              r.serviceType,
-              r.stateCode,
-              r.countyName,
-              r.countyFips,
-              r.latitude,
-              r.longitude,
-              r.erpWatts,
-              r.haatMeters,
-              r.source,
-              r.packId,
-              r.notes,
-              r.city,
-              r.isFavorite ? 1 : 0,
-            ];
+    r.frequencyHz,
+    r.inputFrequencyHz,
+    r.offsetHz,
+    r.mode,
+    r.tone,
+    r.dpl,
+    r.nac,
+    r.colorCode,
+    r.callsign,
+    r.licensee,
+    r.agency,
+    r.serviceType,
+    r.stateCode,
+    r.countyName,
+    r.countyFips,
+    r.latitude,
+    r.longitude,
+    r.erpWatts,
+    r.haatMeters,
+    r.source,
+    r.packId,
+    r.notes,
+    r.city,
+    r.isFavorite ? 1 : 0,
+  ];
 
   int insertFrequencies(List<FrequencyRecord> records, {int batchSize = 500}) {
     if (records.isEmpty) return 0;
@@ -234,7 +298,9 @@ class AppDatabase {
     final stmt = _db.prepare(_insertSql);
     try {
       for (var i = 0; i < records.length; i += batchSize) {
-        final end = (i + batchSize < records.length) ? i + batchSize : records.length;
+        final end = (i + batchSize < records.length)
+            ? i + batchSize
+            : records.length;
         _db.execute('BEGIN IMMEDIATE');
         try {
           for (var j = i; j < end; j++) {
@@ -261,10 +327,10 @@ class AppDatabase {
   }
 
   void setFavorite(int id, bool favorite) {
-    _db.execute(
-      'UPDATE frequencies SET is_favorite = ? WHERE id = ?',
-      [favorite ? 1 : 0, id],
-    );
+    _db.execute('UPDATE frequencies SET is_favorite = ? WHERE id = ?', [
+      favorite ? 1 : 0,
+      id,
+    ]);
   }
 
   int count([FrequencyQuery query = const FrequencyQuery()]) {
@@ -281,13 +347,15 @@ class AppDatabase {
     final built = _buildWhere(query);
     // Lists open on VHF and up; beacons and AM broadcast follow at the end.
     final order = switch (query.orderBy) {
-      FrequencyOrder.frequency => '(f.frequency_hz < 30000000), f.frequency_hz, f.id',
+      FrequencyOrder.frequency =>
+        '(f.frequency_hz < 30000000), f.frequency_hz, f.id',
       FrequencyOrder.service => 'f.service_type ASC, f.frequency_hz ASC',
       FrequencyOrder.name => 'COALESCE(f.callsign, f.agency, f.licensee) ASC',
       FrequencyOrder.distance => 'f.frequency_hz ASC, f.id ASC',
     };
     final args = [...built.args];
-    var sql = '''
+    var sql =
+        '''
       SELECT f.* FROM frequencies f
       ${built.join}
       WHERE ${built.where}
@@ -315,7 +383,8 @@ class AppDatabase {
   PageResult<FrequencyRecord> _receivable(FrequencyQuery query) {
     final origin = query.origin!;
     const latPad = 1.45;
-    final lonPad = latPad / math.max(0.2, math.cos(GeoMath.toRadians(origin.latitude)));
+    final lonPad =
+        latPad / math.max(0.2, math.cos(GeoMath.toRadians(origin.latitude)));
     final near = spatial(
       GeoBounds(
         minLat: origin.latitude - latPad,
@@ -394,12 +463,32 @@ class AppDatabase {
     }
     if (query.orderBy == FrequencyOrder.distance) {
       filtered.sort((a, b) {
-        final da = GeoMath.distanceKm(origin, GeoPoint(a.latitude!, a.longitude!));
-        final db = GeoMath.distanceKm(origin, GeoPoint(b.latitude!, b.longitude!));
+        final da = GeoMath.distanceKm(
+          origin,
+          GeoPoint(a.latitude!, a.longitude!),
+        );
+        final db = GeoMath.distanceKm(
+          origin,
+          GeoPoint(b.latitude!, b.longitude!),
+        );
         return da.compareTo(db);
       });
     }
     return filtered;
+  }
+
+  final Map<String, String> _countyStateCache = {};
+
+  /// State code for a county FIPS, looked up once from the catalog rows.
+  String? countyStateOf(String fips) {
+    final cached = _countyStateCache[fips];
+    if (cached != null) return cached;
+    final rows = _db.select(
+      'SELECT state_code FROM frequencies WHERE county_fips = ? LIMIT 1',
+      [fips],
+    );
+    if (rows.isEmpty) return null;
+    return _countyStateCache[fips] = rows.first['state_code'] as String;
   }
 
   _Where _buildWhere(FrequencyQuery query) {
@@ -409,12 +498,12 @@ class AppDatabase {
 
     // "City, ST" / "City, State" → city FTS + state constraint (offline).
     var effectiveText = query.text;
-    var effectiveState = query.stateCode;
+    final states = [...query.states];
     if (query.text != null && query.text!.trim().isNotEmpty) {
       final parsed = CityQueryParser.parse(query.text!);
       if (parsed.stateCode != null) {
         effectiveText = parsed.queryText;
-        effectiveState ??= parsed.stateCode;
+        if (states.isEmpty) states.add(parsed.stateCode!);
       }
     }
 
@@ -429,7 +518,9 @@ class AppDatabase {
     }
     if (query.bounds != null) {
       join += ' JOIN freq_rtree r ON r.id = f.id ';
-      where.add('r.min_lat <= ? AND r.max_lat >= ? AND r.min_lon <= ? AND r.max_lon >= ?');
+      where.add(
+        'r.min_lat <= ? AND r.max_lat >= ? AND r.min_lon <= ? AND r.max_lon >= ?',
+      );
       args.addAll([
         query.bounds!.maxLat,
         query.bounds!.minLat,
@@ -437,46 +528,79 @@ class AppDatabase {
         query.bounds!.minLon,
       ]);
     }
-    final hasCounty = query.countyFips != null && query.countyFips!.isNotEmpty;
-    final hasState = effectiveState != null && effectiveState.isNotEmpty;
-    if (hasCounty) {
-      where.add(query.includeNationwide
-          ? "f.county_fips IN (?, '$nationwideFips')"
-          : 'f.county_fips = ?');
-      args.add(query.countyFips);
-    } else if (hasState) {
-      where.add(query.includeNationwide
-          ? "f.state_code IN (?, '$nationwideState')"
-          : 'f.state_code = ?');
-      args.add(effectiveState);
+    final counties = query.counties;
+    String marks(int n) => List.filled(n, '?').join(', ');
+    if (counties.isNotEmpty) {
+      // Counties narrow the result. A selected state with none of its own
+      // counties selected still contributes the whole state.
+      final parts = <String>['f.county_fips IN (${marks(counties.length)})'];
+      args.addAll(counties);
+      final openStates = states
+          .where((code) => !counties.any((fips) => countyStateOf(fips) == code))
+          .toList();
+      if (openStates.isNotEmpty) {
+        parts.add('f.state_code IN (${marks(openStates.length)})');
+        args.addAll(openStates);
+      }
+      if (query.includeNationwide) {
+        parts.add("f.state_code = '$nationwideState'");
+      }
+      where.add(parts.length == 1 ? parts.first : '(${parts.join(' OR ')})');
+    } else if (states.isNotEmpty) {
+      final values = [...states, if (query.includeNationwide) nationwideState];
+      where.add(
+        values.length == 1
+            ? 'f.state_code = ?'
+            : 'f.state_code IN (${marks(values.length)})',
+      );
+      args.addAll(values);
     } else if (!query.includeNationwide) {
       where.add("f.state_code <> '$nationwideState'");
     }
-    if (query.serviceType != null && query.serviceType!.isNotEmpty) {
-      where.add('f.service_type = ?');
-      args.add(query.serviceType);
+    final services = query.services;
+    if (services.isNotEmpty) {
+      where.add(
+        services.length == 1
+            ? 'f.service_type = ?'
+            : 'f.service_type IN (${marks(services.length)})',
+      );
+      args.addAll(services);
     }
     if (query.mode != null && query.mode!.isNotEmpty) {
       where.add('f.mode = ?');
       args.add(query.mode);
     }
-    if (query.minHz != null) {
-      where.add('f.frequency_hz >= ?');
-      args.add(query.minHz);
-    }
-    if (query.maxHz != null) {
-      where.add('f.frequency_hz <= ?');
-      args.add(query.maxHz);
-    }
-    if (query.band != null && query.band!.isNotEmpty) {
-      final range = _bandRange(query.band!);
-      if (range != null) {
-        where.add('f.frequency_hz >= ? AND f.frequency_hz < ?');
+    if (query.hasCustomRange) {
+      // A custom min/max replaces the quick band picks.
+      if (query.minHz != null) {
+        where.add('f.frequency_hz >= ?');
+        args.add(query.minHz);
+      }
+      if (query.maxHz != null) {
+        where.add('f.frequency_hz <= ?');
+        args.add(query.maxHz);
+      }
+    } else {
+      final ranges = <String>[];
+      for (final name in query.selectedBands) {
+        final band = FrequencyBandPreset.values
+            .where((b) => b.name == name || b.label == name)
+            .firstOrNull;
+        final range = band == null
+            ? _bandRange(name)
+            : (band.minHz, band.maxHz);
+        if (range == null) continue;
+        ranges.add('(f.frequency_hz >= ? AND f.frequency_hz <= ?)');
         args.addAll([range.$1, range.$2]);
       }
+      if (ranges.isNotEmpty) {
+        where.add(
+          ranges.length == 1 ? ranges.first : '(${ranges.join(' OR ')})',
+        );
+      }
     }
-    _applyHardwareProfile(query.hardwareProfile, where, args);
-    _applySignalMode(query.signalMode, where, args);
+    _applyHardwareProfiles(query.hardware, where, args);
+    _applySignalModes(query.signals, where, args);
     if (query.favoritesOnly) {
       where.add('f.is_favorite = 1');
     }
@@ -504,7 +628,12 @@ class AppDatabase {
 
   /// Lets people type "155.34" or "1020" (AM kHz) into the search box.
   (double, double)? _typedFrequency(String? raw) {
-    final text = raw?.trim().replaceAll(RegExp(r'\s*(mhz|khz)$', caseSensitive: false), '') ?? '';
+    final text =
+        raw?.trim().replaceAll(
+          RegExp(r'\s*(mhz|khz)$', caseSensitive: false),
+          '',
+        ) ??
+        '';
     final match = RegExp(r'^(\d{2,4})(?:\.(\d{0,6}))?$').firstMatch(text);
     if (match == null) return null;
     final whole = int.parse(match[1]!);
@@ -520,6 +649,44 @@ class AppDatabase {
   }
 
   String _ftsQuery(String raw) => CityQueryParser.toFtsMatch(raw);
+
+  void _applyHardwareProfiles(
+    List<HardwareProfile> profiles,
+    List<String> where,
+    List<Object?> args,
+  ) {
+    final parts = <String>[];
+    for (final profile in profiles) {
+      final single = <String>[];
+      _applyHardwareProfile(profile, single, args);
+      parts.addAll(single);
+    }
+    if (parts.isEmpty) return;
+    where.add(
+      parts.length == 1
+          ? parts.first
+          : '(${parts.map((p) => '($p)').join(' OR ')})',
+    );
+  }
+
+  void _applySignalModes(
+    List<SignalModeFilter> modes,
+    List<String> where,
+    List<Object?> args,
+  ) {
+    final parts = <String>[];
+    for (final mode in modes) {
+      final single = <String>[];
+      _applySignalMode(mode, single, args);
+      parts.addAll(single);
+    }
+    if (parts.isEmpty) return;
+    where.add(
+      parts.length == 1
+          ? parts.first
+          : '(${parts.map((p) => '($p)').join(' OR ')})',
+    );
+  }
 
   void _applyHardwareProfile(
     HardwareProfile? profile,
@@ -648,14 +815,55 @@ class AppDatabase {
         .toList();
   }
 
-  int deletePackRecords(String packId) {
+  int deletePackRecords(String packId, {bool preserveFavorites = false}) {
     // County packs carry the FIPS code, which is indexed.
     final fips = packId.split('-').last;
     _db.execute(
-      'DELETE FROM frequencies WHERE county_fips = ? AND pack_id = ?',
+      preserveFavorites
+          ? 'DELETE FROM frequencies WHERE county_fips = ? AND pack_id = ? AND is_favorite = 0'
+          : 'DELETE FROM frequencies WHERE county_fips = ? AND pack_id = ?',
       [fips, packId],
     );
     return _db.updatedRows;
+  }
+
+  int deleteStateCatalogRows(
+    String stateCode, {
+    bool preserveFavorites = true,
+  }) {
+    _db.execute(
+      preserveFavorites
+          ? "DELETE FROM frequencies WHERE state_code = ? AND $_catalogRows AND is_favorite = 0"
+          : "DELETE FROM frequencies WHERE state_code = ? AND $_catalogRows",
+      [stateCode.toUpperCase()],
+    );
+    return _db.updatedRows;
+  }
+
+  /// Replaces nationwide catalog rows and saves the updated index together.
+  void saveUpdatedCatalogIndex(
+    String indexJson, {
+    List<FrequencyRecord>? nationwide,
+  }) {
+    final stmt = _db.prepare(_insertSql);
+    try {
+      _db.execute('BEGIN IMMEDIATE');
+      try {
+        if (nationwide != null) {
+          deleteStateCatalogRows('US', preserveFavorites: false);
+          for (final r in nationwide) {
+            stmt.execute(_values(r));
+          }
+        }
+        setMeta('catalog_updated_index', indexJson);
+        _db.execute('COMMIT');
+      } catch (_) {
+        _db.execute('ROLLBACK');
+        rethrow;
+      }
+    } finally {
+      stmt.close();
+    }
   }
 
   /// Channels per county for the map bubbles, using the active filter.
@@ -672,7 +880,11 @@ class AppDatabase {
   }
 
   /// Transmitter sites in view, one entry per location.
-  List<SiteGroup> sites(GeoBounds bounds, FrequencyQuery filter, {int limit = 1200}) {
+  List<SiteGroup> sites(
+    GeoBounds bounds,
+    FrequencyQuery filter, {
+    int limit = 1200,
+  }) {
     final built = _buildWhere(filter.copyWith(bounds: bounds));
     final rows = _db.select(
       '''
@@ -693,23 +905,30 @@ class AppDatabase {
     ];
   }
 
-  List<FrequencyRecord> atSite(double latitude, double longitude, FrequencyQuery filter) {
+  List<FrequencyRecord> atSite(
+    double latitude,
+    double longitude,
+    FrequencyQuery filter,
+  ) {
     const pad = 0.0005;
     return spatial(
-      GeoBounds(
-        minLat: latitude - pad,
-        maxLat: latitude + pad,
-        minLon: longitude - pad,
-        maxLon: longitude + pad,
-      ),
-      filter: filter,
-      limit: 2000,
-    ).where((r) => r.latitude == latitude && r.longitude == longitude).toList()
+          GeoBounds(
+            minLat: latitude - pad,
+            maxLat: latitude + pad,
+            minLon: longitude - pad,
+            maxLon: longitude + pad,
+          ),
+          filter: filter,
+          limit: 2000,
+        )
+        .where((r) => r.latitude == latitude && r.longitude == longitude)
+        .toList()
       ..sort((a, b) => a.frequencyHz.compareTo(b.frequencyHz));
   }
 
   int frequencyCount() {
-    return _db.select('SELECT COUNT(*) AS n FROM frequencies').first['n'] as int;
+    return _db.select('SELECT COUNT(*) AS n FROM frequencies').first['n']
+        as int;
   }
 
   void upsertPack(PackInfo pack) {
@@ -749,31 +968,34 @@ class AppDatabase {
   }
 
   List<PackInfo> installedPacks() {
-    return _db.select('SELECT * FROM packs ORDER BY state_code, county_name').map(_packFrom).toList();
+    return _db
+        .select('SELECT * FROM packs ORDER BY state_code, county_name')
+        .map(_packFrom)
+        .toList();
   }
 
   PackInfo _packFrom(Row row) {
     return PackInfo(
-        packId: row['pack_id'] as String,
-        stateCode: row['state_code'] as String,
-        stateName: row['state_code'] as String,
-        countyFips: row['county_fips'] as String?,
-        countyName: row['county_name'] as String?,
-        version: row['version'] as String,
-        recordCount: row['record_count'] as int,
-        estimatedBytes: row['estimated_bytes'] as int,
-        actualBytes: row['actual_bytes'] as int,
-        tileBytes: row['tile_bytes'] as int,
-        status: PackStatus.values.firstWhere(
-          (s) => s.name == row['status'],
-          orElse: () => PackStatus.available,
-        ),
-        progress: (row['progress'] as num).toDouble(),
-        updatedAt: row['updated_at'] == null
-            ? null
-            : DateTime.tryParse(row['updated_at'] as String),
-        error: row['error'] as String?,
-      );
+      packId: row['pack_id'] as String,
+      stateCode: row['state_code'] as String,
+      stateName: row['state_code'] as String,
+      countyFips: row['county_fips'] as String?,
+      countyName: row['county_name'] as String?,
+      version: row['version'] as String,
+      recordCount: row['record_count'] as int,
+      estimatedBytes: row['estimated_bytes'] as int,
+      actualBytes: row['actual_bytes'] as int,
+      tileBytes: row['tile_bytes'] as int,
+      status: PackStatus.values.firstWhere(
+        (s) => s.name == row['status'],
+        orElse: () => PackStatus.available,
+      ),
+      progress: (row['progress'] as num).toDouble(),
+      updatedAt: row['updated_at'] == null
+          ? null
+          : DateTime.tryParse(row['updated_at'] as String),
+      error: row['error'] as String?,
+    );
   }
 
   PackInfo? packById(String packId) {
@@ -822,14 +1044,17 @@ class AppDatabase {
   }
 
   Map<String, Object?>? job(String jobId) {
-    final rows = _db.select('SELECT * FROM download_jobs WHERE job_id = ?', [jobId]);
+    final rows = _db.select('SELECT * FROM download_jobs WHERE job_id = ?', [
+      jobId,
+    ]);
     if (rows.isEmpty) return null;
     return Map<String, Object?>.from(rows.first);
   }
 
   int databaseFileBytes() {
     if (path == null) {
-      final pageCount = _db.select('PRAGMA page_count').first.values.first as int;
+      final pageCount =
+          _db.select('PRAGMA page_count').first.values.first as int;
       final pageSize = _db.select('PRAGMA page_size').first.values.first as int;
       return pageCount * pageSize;
     }
@@ -845,7 +1070,11 @@ class AppDatabase {
 
 /// One transmitter location on the map and how many channels share it.
 class SiteGroup {
-  const SiteGroup({required this.sample, required this.count, required this.mixed});
+  const SiteGroup({
+    required this.sample,
+    required this.count,
+    required this.mixed,
+  });
   final FrequencyRecord sample;
   final int count;
   final bool mixed;

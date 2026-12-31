@@ -123,10 +123,12 @@ class StateRef {
     required this.name,
     required this.fips,
     required this.recordCount,
+    this.downloadBytes = 0,
   });
 
   final String code;
   final String name;
   final String fips;
   final int recordCount;
+  final int downloadBytes;
 }

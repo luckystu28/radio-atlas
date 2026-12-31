@@ -5,86 +5,59 @@ import '../core/formatters.dart';
 import '../core/theme/app_theme.dart';
 import '../data/models/pack_info.dart';
 
-/// Returns the chosen id, an empty string for "all", or null if dismissed.
-Future<String?> _pick(
-  BuildContext context, {
-  required String title,
-  required String allLabel,
-  required List<({String id, String title, int count})> items,
-}) {
-  return showModalBottomSheet<String>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: AppTheme.surface,
-    builder: (_) => _PickSheet(title: title, allLabel: allLabel, items: items),
-  );
-}
-
-/// Opens the searchable state list and applies the choice (clearing the county).
-Future<bool> pickStateRegion(
-  BuildContext context,
-  AppController controller,
-) async {
-  final picked = await _pick(
-    context,
-    title: 'State',
-    allLabel: 'All states',
-    items: [
-      for (final s in controller.services.states)
-        (id: s.code, title: s.name, count: s.recordCount),
-    ],
-  );
-  if (picked == null) return false;
-  controller.setRegion(stateCode: picked.isEmpty ? null : picked);
-  return true;
-}
-
-/// Opens the searchable county list (scoped to the chosen state) and applies it.
-Future<bool> pickCountyRegion(
-  BuildContext context,
-  AppController controller,
-) async {
-  final state = controller.selectedState;
-  final List<CountyRef> counties = state == null
-      ? controller.services.counties
-      : controller.services.index.countiesByState[state.code]!;
-  final picked = await _pick(
-    context,
-    title: 'County',
-    allLabel: 'All counties',
-    items: [
-      for (final c in counties)
-        (
-          id: c.countyFips,
-          title: state == null ? '${c.name}, ${c.stateCode}' : c.name,
-          count: c.recordCount,
-        ),
-    ],
-  );
-  if (picked == null) return false;
-  controller.setRegion(
-    stateCode: picked.isEmpty ? state?.code : controller.stateOfCounty(picked),
-    countyFips: picked.isEmpty ? null : picked,
-  );
-  return true;
-}
-
-class _PickSheet extends StatefulWidget {
-  const _PickSheet({
+/// One selectable row in a multi-select region sheet.
+class RegionChoice {
+  const RegionChoice({
+    required this.id,
     required this.title,
-    required this.allLabel,
-    required this.items,
+    required this.count,
+    this.group,
+    this.subtitle,
   });
+  final String id;
   final String title;
-  final String allLabel;
-  final List<({String id, String title, int count})> items;
+  final int count;
+
+  /// Optional group heading, such as the state a county belongs to.
+  final String? group;
+
+  /// Optional secondary caption, e.g. 'Not downloaded'.
+  final String? subtitle;
+}
+
+/// Searchable checkbox list with Select all, Clear and Done.
+class MultiPickSheet extends StatefulWidget {
+  const MultiPickSheet({
+    super.key,
+    required this.title,
+    required this.items,
+    required this.selected,
+    required this.onChanged,
+    this.searchable = true,
+  });
+
+  final String title;
+  final List<RegionChoice> items;
+  final Set<String> selected;
+  final ValueChanged<Set<String>> onChanged;
+  final bool searchable;
 
   @override
-  State<_PickSheet> createState() => _PickSheetState();
+  State<MultiPickSheet> createState() => _MultiPickSheetState();
 }
 
-class _PickSheetState extends State<_PickSheet> {
+class _MultiPickSheetState extends State<MultiPickSheet> {
   String _query = '';
+  late final Set<String> _selected = {...widget.selected};
+
+  void _set(Set<String> next) {
+    setState(() {
+      _selected
+        ..clear()
+        ..addAll(next);
+    });
+    widget.onChanged({..._selected});
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -92,13 +65,72 @@ class _PickSheetState extends State<_PickSheet> {
     final shown = q.isEmpty
         ? widget.items
         : widget.items
-              .where((i) => matchesWords(i.title, q) || i.id.toLowerCase() == q)
+              .where(
+                (i) =>
+                    matchesWords(i.title, q) ||
+                    i.id.toLowerCase() == q ||
+                    (i.group?.toLowerCase().contains(q) ?? false),
+              )
               .toList();
+    final rows = <Widget>[];
+    String? group;
+    for (final item in shown) {
+      if (item.group != null && item.group != group) {
+        group = item.group;
+        rows.add(
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+            child: Text(
+              group!,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.6,
+                color: AppTheme.textSecondary,
+              ),
+            ),
+          ),
+        );
+      }
+      final checked = _selected.contains(item.id);
+      void toggle() {
+        final next = {..._selected};
+        if (!next.remove(item.id)) next.add(item.id);
+        _set(next);
+      }
+
+      rows.add(
+        ListTile(
+          key: ValueKey('pick-${item.id}'),
+          leading: Checkbox(value: checked, onChanged: (_) => toggle()),
+          title: Text(item.title),
+          subtitle: item.subtitle == null
+              ? null
+              : Text(
+                  item.subtitle!,
+                  style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
+                ),
+          trailing: Text(
+            formatCount(item.count),
+            style: AppTheme.mono(
+              size: 11.5,
+              weight: FontWeight.w500,
+              color: AppTheme.textSecondary,
+            ),
+          ),
+          selected: checked,
+          onTap: toggle,
+        ),
+      );
+    }
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: SizedBox(
-        height: MediaQuery.sizeOf(context).height * 0.75,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.8,
+        ),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
             const SizedBox(height: 10),
             Container(
@@ -110,91 +142,163 @@ class _PickSheetState extends State<_PickSheet> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 4),
-              child: Row(
+              padding: const EdgeInsets.fromLTRB(20, 14, 8, 0),
+              child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                alignment: WrapAlignment.spaceBetween,
                 children: [
-                  Expanded(
-                    child: Text(
-                      'Choose ${widget.title.toLowerCase()}',
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ),
                   Text(
-                    '${formatCount(widget.items.length)} ${widget.title.toLowerCase() == 'state' ? 'states' : 'counties'}',
-                    style: TextStyle(
-                      color: AppTheme.textSecondary,
-                      fontSize: 12.5,
-                    ),
+                    'Choose ${widget.title.toLowerCase()}',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      TextButton(
+                        key: const ValueKey('pick-select-all'),
+                        onPressed: () =>
+                            _set({..._selected, for (final i in shown) i.id}),
+                        child: const Text('Select all'),
+                      ),
+                      TextButton(
+                        key: const ValueKey('pick-clear'),
+                        onPressed: _selected.isEmpty ? null : () => _set({}),
+                        child: const Text('Clear'),
+                      ),
+                    ],
                   ),
                 ],
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-              child: TextField(
-                decoration: InputDecoration(
-                  prefixIcon: const Icon(Icons.search),
-                  hintText: 'Search ${widget.title.toLowerCase()}',
+            if (widget.searchable)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                child: TextField(
+                  key: const ValueKey('pick-search'),
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.search),
+                    hintText: 'Search ${widget.title.toLowerCase()}',
+                  ),
+                  onChanged: (v) => setState(() => _query = v),
                 ),
-                onChanged: (v) => setState(() => _query = v),
               ),
-            ),
-            Expanded(
-              child: shown.isEmpty && q.isNotEmpty
+            Flexible(
+              child: rows.isEmpty
                   ? Center(
                       child: Text(
                         'No ${widget.title.toLowerCase()} matches "$_query"',
                         style: TextStyle(color: AppTheme.textSecondary),
                       ),
                     )
-                  : ListView.builder(
+                  : ListView(
                       padding: const EdgeInsets.only(bottom: 16),
-                      itemCount: shown.length + 1,
-                      itemBuilder: (context, i) {
-                        if (i == 0) {
-                          return ListTile(
-                            leading: Icon(
-                              Icons.public_rounded,
-                              color: AppTheme.teal,
-                            ),
-                            title: Text(
-                              widget.allLabel,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            onTap: () => Navigator.pop(context, ''),
-                          );
-                        }
-                        final item = shown[i - 1];
-                        return ListTile(
-                          title: Text(item.title),
-                          trailing: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppTheme.hairline,
-                              borderRadius: BorderRadius.circular(99),
-                            ),
-                            child: Text(
-                              formatCount(item.count),
-                              style: AppTheme.mono(
-                                size: 11.5,
-                                weight: FontWeight.w500,
-                                color: AppTheme.textSecondary,
-                              ),
-                            ),
-                          ),
-                          onTap: () => Navigator.pop(context, item.id),
-                        );
-                      },
+                      children: rows,
                     ),
+            ),
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    key: const ValueKey('pick-done'),
+                    onPressed: () => Navigator.pop(context),
+                    child: Text(
+                      _selected.isEmpty
+                          ? 'Done'
+                          : 'Done · ${_selected.length} selected',
+                    ),
+                  ),
+                ),
+              ),
             ),
           ],
         ),
       ),
     );
   }
+}
+
+Future<void> _showMulti(BuildContext context, Widget sheet) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: AppTheme.surface,
+    builder: (_) => sheet,
+  );
+}
+
+/// Opens the searchable multi-select state list.
+Future<void> pickStateRegion(BuildContext context, AppController controller) {
+  final loaded = controller.loadedStates;
+  final states = [
+    ...controller.services.states.where(
+      (s) => loaded.isEmpty || loaded.contains(s.code),
+    ),
+    if (loaded.isNotEmpty)
+      ...controller.services.states.where((s) => !loaded.contains(s.code)),
+  ];
+  return _showMulti(
+    context,
+    MultiPickSheet(
+      title: 'States',
+      selected: controller.filter.states.toSet(),
+      items: [
+        for (final s in states)
+          RegionChoice(
+            id: s.code,
+            title: s.name,
+            count: s.recordCount,
+            subtitle: loaded.isNotEmpty && !loaded.contains(s.code)
+                ? 'Not downloaded'
+                : null,
+          ),
+      ],
+      // Clearing every state also clears its counties. Choosing a county
+      // first (with no state) still goes through the county picker.
+      onChanged: (next) => controller.setRegions(
+        stateCodes: next,
+        countyFips: next.isEmpty ? const [] : controller.filter.counties,
+      ),
+    ),
+  );
+}
+
+/// Opens the searchable multi-select county list, grouped by selected state.
+Future<void> pickCountyRegion(BuildContext context, AppController controller) {
+  final states = controller.selectedStates;
+  final counties = <CountyRef>[];
+  if (states.isEmpty) {
+    counties.addAll(controller.services.counties);
+  } else {
+    for (final state in states) {
+      counties.addAll(
+        controller.services.index.countiesByState[state.code] ?? const [],
+      );
+    }
+  }
+  final names = {for (final s in controller.services.states) s.code: s.name};
+  return _showMulti(
+    context,
+    MultiPickSheet(
+      title: 'Counties',
+      selected: controller.filter.counties.toSet(),
+      items: [
+        for (final c in counties)
+          RegionChoice(
+            id: c.countyFips,
+            title: c.name,
+            count: c.recordCount,
+            group: states.length == 1
+                ? null
+                : names[c.stateCode] ?? c.stateCode,
+          ),
+      ],
+      onChanged: (next) => controller.setRegions(
+        stateCodes: controller.filter.states,
+        countyFips: next,
+      ),
+    ),
+  );
 }

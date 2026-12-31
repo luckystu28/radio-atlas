@@ -237,13 +237,13 @@ void main() {
     expect(again.mapStyle, MapStyle.topo);
 
     // Explicit choices survive theme changes and reloads.
-    await controller.setMapStyle(MapStyle.street);
+    await controller.setMapStyle(MapStyle.topo);
     await controller.setTheme('ember');
     await controller.setTheme('daylight');
-    expect(controller.mapStyle, MapStyle.street);
+    expect(controller.mapStyle, MapStyle.topo);
     final chosen = AppController(await realServices(AppDatabase.memory(), root, states: ['PA']));
     await chosen.init();
-    expect(chosen.mapStyle, MapStyle.street);
+    expect(chosen.mapStyle, MapStyle.topo);
 
     await tester.pumpWidget(const SizedBox());
     db.close();
