@@ -1,12 +1,23 @@
 /// Minimal RFC 4180 CSV reader/writer used by importers and preset exporters.
 class CsvCodecUtil {
-  static String encode(List<List<Object?>> rows, {bool quoteHeader = false}) {
+  static String encode(
+    List<List<Object?>> rows, {
+    bool quoteHeader = false,
+    Set<String> textColumns = const {},
+  }) {
     final buffer = StringBuffer();
     for (var i = 0; i < rows.length; i++) {
       final row = rows[i];
       for (var c = 0; c < row.length; c++) {
         if (c > 0) buffer.write(',');
-        final raw = row[c]?.toString() ?? '';
+        var raw = row[c]?.toString() ?? '';
+        if (i > 0 &&
+            c < rows.first.length &&
+            textColumns.contains(rows.first[c]) &&
+            raw.isNotEmpty &&
+            const {61, 43, 45, 64, 9, 13}.contains(raw.codeUnitAt(0))) {
+          raw = "'$raw";
+        }
         final mustQuote = (i == 0 && quoteHeader) ||
             raw.contains(',') ||
             raw.contains('"') ||

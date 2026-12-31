@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -254,6 +256,7 @@ class _PresetsPageState extends State<PresetsPage> {
                     ? null
                     : () async {
                         await Clipboard.setData(ClipboardData(text: preview.contents));
+                        if (!mounted) return;
                         setState(() => _status = 'Copied ${preview.filename} to clipboard');
                       },
                 label: const Text('Copy'),
@@ -264,6 +267,7 @@ class _PresetsPageState extends State<PresetsPage> {
                     ? null
                     : () async {
                         final path = await controller.savePresetLocally();
+                        if (!mounted) return;
                         setState(() => _status = 'Saved $path');
                       },
                 label: const Text('Save locally'),
@@ -273,12 +277,19 @@ class _PresetsPageState extends State<PresetsPage> {
                 onPressed: preview == null
                     ? null
                     : () async {
-                        final uri = await FilePicker.saveFile(
-                          fileName: preview.filename,
-                          bytes: Uint8List.fromList(preview.contents.codeUnits),
-                          mimeType: preview.mimeType,
-                        );
-                        setState(() => _status = uri == null ? 'Save cancelled' : 'Exported $uri');
+                        try {
+                          final uri = await FilePicker.saveFile(
+                            fileName: preview.filename,
+                            bytes: Uint8List.fromList(utf8.encode(preview.contents)),
+                            mimeType: preview.mimeType,
+                          );
+                          if (!mounted) return;
+                          setState(() => _status = uri == null ? 'Save cancelled' : 'Exported $uri');
+                        } catch (e) {
+                          if (!mounted) return;
+                          final message = 'Could not export ${preview.filename}: $e';
+                          setState(() => _status = message);
+                        }
                       },
                 label: const Text('Export / share'),
               ),

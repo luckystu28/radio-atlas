@@ -41,8 +41,8 @@ void main() {
     final both = await Future.wait([cache.getTile(8, 73, 96), cache.getTile(8, 73, 96)]);
     expect(both, everyElement(_jpeg));
     expect(requests.length, 1);
-    expect(requests.single.headers['User-Agent'], TileCache.userAgent);
-    expect(TileCache.userAgent, contains('com.radioatlas.radio_atlas'));
+    expect(requests.single.headers['User-Agent'], await TileCache.userAgent);
+    expect(await TileCache.userAgent, 'RadioAtlas/1.4.2 (com.radioatlas.radio_atlas)');
 
     gate.strictOffline = true;
     expect(await cache.getTile(8, 73, 96), _jpeg);

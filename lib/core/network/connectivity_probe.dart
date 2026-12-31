@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// High-level transport type for the device's active network.
@@ -64,8 +67,9 @@ class PlatformConnectivityProbe implements ConnectivityProbe {
       final raw = await channel.invokeMapMethod<String, dynamic>(
         'getNetworkStatus',
       );
-      if (raw == null) return NetworkStatus.wifiUnmetered;
-      final typeStr = (raw['type'] as String? ?? 'other').toLowerCase();
+      if (raw == null) return _unknownMetered;
+      final rawType = raw['type'];
+      final typeStr = rawType is String ? rawType.toLowerCase() : 'other';
       final type = switch (typeStr) {
         'wifi' => NetworkConnectionType.wifi,
         'mobile' => NetworkConnectionType.mobile,
@@ -73,16 +77,26 @@ class PlatformConnectivityProbe implements ConnectivityProbe {
         'none' => NetworkConnectionType.none,
         _ => NetworkConnectionType.other,
       };
-      final metered =
-          raw['metered'] as bool? ?? (type == NetworkConnectionType.mobile);
-      return NetworkStatus(type: type, isMetered: metered);
+      final rawMetered = raw['metered'];
+      if (type == NetworkConnectionType.other || rawMetered is! bool) {
+        return NetworkStatus(type: type, isMetered: true);
+      }
+      return NetworkStatus(type: type, isMetered: rawMetered);
     } on MissingPluginException {
       // Non-Android / desktop test harness fallback.
+      if (!kIsWeb && Platform.isAndroid) {
+        return _unknownMetered;
+      }
       return NetworkStatus.wifiUnmetered;
     } catch (_) {
-      return NetworkStatus.wifiUnmetered;
+      return _unknownMetered;
     }
   }
+
+  static const _unknownMetered = NetworkStatus(
+    type: NetworkConnectionType.other,
+    isMetered: true,
+  );
 }
 
 /// Controllable probe for unit and widget tests.

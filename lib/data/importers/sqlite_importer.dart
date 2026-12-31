@@ -53,14 +53,25 @@ class SqliteImporter {
     final json = <String, dynamic>{
       for (final key in row.keys) key.toString(): row[key],
     };
-    if (json['frequency_hz'] == null && json['frequency_mhz'] != null) {
-      json['frequency_hz'] = (json['frequency_mhz'] as num) * 1e6;
+    double? parseFrequency(Object? value) {
+      if (value == null) return null;
+      final parsed = value is num
+          ? value.toDouble()
+          : double.tryParse(value.toString().trim());
+      return parsed != null && parsed.isFinite ? parsed : null;
     }
-    if (json['frequency_hz'] == null && json['frequency'] != null) {
-      final value = (json['frequency'] as num).toDouble();
-      json['frequency_hz'] = value > 1e5 ? value : value * 1e6;
+
+    var frequency = parseFrequency(json['frequency_hz']);
+    if (frequency == null) {
+      final mhz = parseFrequency(json['frequency_mhz']);
+      if (mhz != null) frequency = mhz * 1e6;
     }
-    if (json['frequency_hz'] == null) return null;
+    if (frequency == null) {
+      final value = parseFrequency(json['frequency']);
+      if (value != null) frequency = value > 1e5 ? value : value * 1e6;
+    }
+    if (frequency == null) return null;
+    json['frequency_hz'] = frequency;
     json['mode'] ??= 'FM';
     json['service_type'] ??= 'Business/Industrial';
     json['state_code'] ??= '';

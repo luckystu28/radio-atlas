@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
 import '../../core/geo/geo_math.dart';
+import '../../core/network/app_user_agent.dart';
 import '../../core/network/network_gate.dart';
 import 'map_style.dart';
 
@@ -16,7 +17,7 @@ class TileCache {
     http.Client? client,
   }) : _client = client ?? http.Client();
 
-  static const userAgent = 'RadioAtlas/1.1 (com.radioatlas.radio_atlas)';
+  static Future<String> get userAgent => AppUserAgent.get();
 
   final Directory rootDir;
   final NetworkGate networkGate;
@@ -91,11 +92,12 @@ class TileCache {
   Future<Uint8List?> _download(int z, int x, int y, MapStyle style, bool labels) async {
     networkGate.ensureOnline('Map tile download blocked by Strict Offline Mode.');
     final uri = style.tileUri(z, x, y);
+    final agent = await AppUserAgent.get();
     String failure = '';
     for (var attempt = 0; attempt < 2; attempt++) {
       try {
         final response = await _client
-            .get(uri, headers: const {'User-Agent': userAgent, 'Accept': 'image/*'})
+            .get(uri, headers: {'User-Agent': agent, 'Accept': 'image/*'})
             .timeout(const Duration(seconds: 15));
         if (response.statusCode == 200 && isImage(response.bodyBytes)) {
           final file = tileFile(z, x, y, style: style, labels: labels);
