@@ -82,6 +82,12 @@ class LinkBudget {
 
 /// RF helpers: 4/3-earth radio horizon, FSPL, Okumura-Hata, and metric Egli.
 class RfPropagation {
+  /// Egli-to-Hata blend band below 130 MHz.
+  static const double blendLowStartMhz = 100;
+
+  /// Hata-to-Egli blend band above 1500 MHz.
+  static const double blendHighEndMhz = 1700;
+
   /// Conversion from ERP (relative to half-wave dipole, dBd) to EIRP (dBi).
   static const double erpToEirpDb = 2.15;
 
@@ -159,30 +165,43 @@ class RfPropagation {
     if (terrain == TerrainPreset.lineOfSight) {
       return fspl;
     }
+    double hataLoss() => math.max(
+      fspl,
+      hataDb(
+        freqMhz: freqMhz,
+        txHeightM: txHeightM,
+        rxHeightM: rxHeightM,
+        distanceKm: distanceKm,
+        terrain: terrain,
+      ),
+    );
+    // Egli is an irregular-terrain median; add a modest clutter allowance.
+    double egliLoss() => math.max(
+      fspl,
+      egliDb(
+            freqMhz: freqMhz,
+            txHeightM: txHeightM,
+            rxHeightM: rxHeightM,
+            distanceKm: distanceKm,
+          ) +
+          terrain.clutterLossDb,
+    );
+
+    // Okumura-Hata already embeds urban/suburban/rural clutter. It is used
+    // from 130 to 1500 MHz. Outside that, Egli is used, with a blend across
+    // 100-130 MHz and 1500-1700 MHz so neighbouring frequencies (for example
+    // FM broadcast next to aviation and 2 m) do not jump between models.
     final double baseLoss;
     if (freqMhz >= 130 && freqMhz <= 1500) {
-      // Okumura-Hata already embeds urban/suburban/rural clutter.
-      baseLoss = math.max(
-        fspl,
-        hataDb(
-          freqMhz: freqMhz,
-          txHeightM: txHeightM,
-          rxHeightM: rxHeightM,
-          distanceKm: distanceKm,
-          terrain: terrain,
-        ),
-      );
+      baseLoss = hataLoss();
+    } else if (freqMhz > blendLowStartMhz && freqMhz < 130) {
+      final w = (freqMhz - blendLowStartMhz) / (130 - blendLowStartMhz);
+      baseLoss = egliLoss() * (1 - w) + hataLoss() * w;
+    } else if (freqMhz > 1500 && freqMhz < blendHighEndMhz) {
+      final w = (freqMhz - 1500) / (blendHighEndMhz - 1500);
+      baseLoss = hataLoss() * (1 - w) + egliLoss() * w;
     } else {
-      baseLoss = math.max(
-        fspl,
-        egliDb(
-              freqMhz: freqMhz,
-              txHeightM: txHeightM,
-              rxHeightM: rxHeightM,
-              distanceKm: distanceKm,
-            ) +
-            terrain.clutterLossDb,
-      );
+      baseLoss = egliLoss();
     }
 
     // Smooth spherical-earth diffraction taper approaching/beyond the 4/3-earth

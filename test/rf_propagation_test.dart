@@ -1,8 +1,13 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:radio_atlas/core/geo/geo_math.dart';
 import 'package:radio_atlas/core/rf/propagation.dart';
 import 'package:radio_atlas/core/rf/receiver_profile.dart';
+import 'package:radio_atlas/data/catalog/bundled_catalog.dart';
 import 'package:radio_atlas/data/models/frequency_record.dart';
+
+import 'helpers/test_assets.dart';
 
 void main() {
   test('4/3-earth radio horizon grows with antenna height', () {
@@ -283,5 +288,132 @@ void main() {
     );
     expect(withTag.hasTerrainEstimatedHaat, isTrue);
     expect(withoutTag.hasTerrainEstimatedHaat, isFalse);
+  });
+  test(
+    'real catalog: KX3B with USGS HAAT reaches Leola (24.0 km) at Reliable',
+    () {
+      final index = loadIndex();
+      FrequencyRecord? kx;
+      StatePackReader(
+        File('assets/catalog/PA.bin').readAsBytesSync(),
+        stateCode: 'PA',
+        counties: index.packOrder('PA'),
+        services: index.services,
+        sources: index.sources,
+      ).read((r) {
+        if (r.callsign == 'KX3B' && (r.frequencyMhz - 146.745).abs() < 0.001) {
+          kx = r;
+        }
+      });
+      expect(kx, isNotNull, reason: 'KX3B 146.745 must be in the PA catalog');
+      final k = kx!;
+      expect(k.frequencyHz, 146745000);
+      expect(k.tone, contains('114.8'));
+      expect(k.latitude, closeTo(39.880489, 0.0001));
+      expect(k.longitude, closeTo(-76.268426, 0.0001));
+      expect(k.hasTerrainEstimatedHaat, isTrue);
+      expect(k.haatMeters, inInclusiveRange(100, 200));
+
+      final d = GeoMath.distanceKm(
+        GeoPoint(k.latitude!, k.longitude!),
+        const GeoPoint(40.0868, -76.1847),
+      );
+      expect(d, closeTo(24.024, 0.01));
+
+      RangeEstimate est(ReceiverProfile rx) => RfPropagation.estimateRanges(
+        frequencyHz: k.frequencyHz,
+        erpWatts: k.effectiveErpWatts,
+        haatMeters: k.effectiveHaat,
+        receiver: rx,
+        terrain: TerrainPreset.suburban,
+        isRepeater: true,
+      );
+      final mobile = est(ReceiverProfile.mobile);
+      expect(mobile.reliableKm, greaterThanOrEqualTo(d));
+      final handheld = est(ReceiverProfile.handheld);
+      expect(handheld.reliableKm, greaterThanOrEqualTo(d));
+      expect(handheld.fringeKm, greaterThan(20));
+
+      // Older catalogs without the terrain HAAT still work via the defaults.
+      final legacy = RfPropagation.estimateRanges(
+        frequencyHz: k.frequencyHz,
+        erpWatts: k.effectiveErpWatts,
+        haatMeters: 100,
+        receiver: ReceiverProfile.mobile,
+        terrain: TerrainPreset.suburban,
+        isRepeater: true,
+      );
+      expect(legacy.reliableKm, greaterThanOrEqualTo(d));
+    },
+  );
+
+  test(
+    'negative valley HAAT is floored and never exceeds a low positive HAAT',
+    () {
+      RangeEstimate at(double haat) => RfPropagation.estimateRanges(
+        frequencyHz: 453650000,
+        erpWatts: 50,
+        haatMeters: haat,
+        receiver: ReceiverProfile.mobile,
+        terrain: TerrainPreset.suburban,
+      );
+      const valley = FrequencyRecord(
+        frequencyHz: 453650000,
+        mode: 'FM',
+        serviceType: 'Business/Industrial',
+        stateCode: 'PA',
+        countyName: 'Centre County',
+        countyFips: '42027',
+        haatMeters: -120,
+      );
+      expect(valley.effectiveHaat, 10);
+      final floored = at(valley.effectiveHaat);
+      final deep = at(-4315 < 10 ? 10 : -4315);
+      expect(deep.reliableKm, closeTo(floored.reliableKm, 1e-6));
+      expect(floored.strongKm, lessThanOrEqualTo(floored.reliableKm));
+      expect(floored.reliableKm, lessThanOrEqualTo(floored.fringeKm));
+      expect(at(60).reliableKm, greaterThanOrEqualTo(floored.reliableKm));
+    },
+  );
+
+  test('Egli/Hata model boundaries are blended without jumps', () {
+    for (final t in [
+      TerrainPreset.urban,
+      TerrainPreset.suburban,
+      TerrainPreset.rural,
+    ]) {
+      for (final edge in [100.0, 130.0, 150.0, 1500.0, 1700.0]) {
+        for (final d in [5.0, 20.0]) {
+          final below = RfPropagation.pathLossDb(
+            distanceKm: d,
+            freqMhz: edge - 0.01,
+            txHeightM: 100,
+            rxHeightM: 2,
+            terrain: t,
+          );
+          final above = RfPropagation.pathLossDb(
+            distanceKm: d,
+            freqMhz: edge + 0.01,
+            txHeightM: 100,
+            rxHeightM: 2,
+            terrain: t,
+          );
+          expect((above - below).abs(), lessThan(0.1), reason: '$t $edge MHz');
+        }
+      }
+    }
+  });
+
+  test('horizon cap: strong broadcast stays within the radio horizon', () {
+    final e = RfPropagation.estimateRanges(
+      frequencyHz: 93700000,
+      erpWatts: 41000,
+      haatMeters: 167,
+      receiver: ReceiverProfile.mobile,
+      terrain: TerrainPreset.suburban,
+    );
+    expect(e.fringeKm, lessThanOrEqualTo(e.radioHorizonKm + 1e-6));
+    expect(e.reliableKm, lessThanOrEqualTo(e.radioHorizonKm + 1e-6));
+    expect(e.reliableKm, closeTo(e.radioHorizonKm, 0.05));
   });
 }

@@ -14,6 +14,7 @@ import 'package:radio_atlas/core/rf/repeater_info.dart';
 import 'package:radio_atlas/core/theme/app_theme.dart';
 import 'package:radio_atlas/data/catalog/bundled_catalog.dart';
 import 'package:radio_atlas/data/catalog/catalog_seeder.dart';
+import 'package:radio_atlas/data/catalog/catalog_update_service.dart';
 import 'package:radio_atlas/data/db/app_database.dart';
 import 'package:radio_atlas/data/models/frequency_record.dart';
 import 'package:radio_atlas/data/models/query_filter.dart';
@@ -187,7 +188,7 @@ void main() {
       final index = CatalogIndex.parse(
         readAsset('assets/catalog/catalog.json'),
       );
-      expect(index.version, '2026.12.29');
+      expect(index.version, '2026.12.30');
       expect(count("source = 'HearHam'"), 12449);
       expect(count("source = 'HearHam' AND notes LIKE 'Repeater%'"), 11497);
       expect(
@@ -253,7 +254,10 @@ void main() {
       );
       expect(oldIndex.version, '2026.12.20');
       expect(newIndex.version, '2026.12.29');
-      expect(newIndex.version, bundled.version);
+      expect(
+        CatalogUpdateService.isNewer(bundled.version, newIndex.version),
+        isTrue,
+      );
 
       final upgradeDir = Directory.systemTemp.createTempSync(
         'radio_atlas_upgrade',
@@ -316,6 +320,7 @@ void main() {
       });
 
       expect(upgraded.getMeta(CatalogSeeder.versionKey), '2026.12.29');
+      expect(CatalogSeeder.needsSeed(upgraded, bundled), isTrue);
       expect(CatalogSeeder.needsSeed(upgraded, newIndex), isFalse);
       // Bundled rows refreshed: changed tone, new row added, removed row gone.
       expect(toneOf(upgraded, 'KI4SWB', 442400000), 'DPL 065');
