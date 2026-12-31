@@ -7,6 +7,7 @@ import 'package:sqlite3/sqlite3.dart';
 import '../../core/geo/geo_math.dart';
 import '../../core/rf/propagation.dart';
 import '../../core/rf/receiver_profile.dart';
+import '../../core/rf/repeater_info.dart';
 import '../catalog/bundled_catalog.dart';
 import '../models/frequency_record.dart';
 import '../models/pack_info.dart';
@@ -452,10 +453,11 @@ class AppDatabase {
       if (query.receivableOnly) {
         final ranges = RfPropagation.estimateRanges(
           frequencyHz: item.frequencyHz,
-          erpWatts: item.erpWatts ?? 25,
+          erpWatts: item.effectiveErpWatts,
           haatMeters: item.effectiveHaat,
           receiver: receiver,
           terrain: terrain,
+          isRepeater: RepeaterInfo.isRepeater(item),
         );
         if (dist > ranges.fringeKm) continue;
       }

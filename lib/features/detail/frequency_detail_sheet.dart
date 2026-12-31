@@ -265,6 +265,14 @@ class FrequencyDetailSheet extends StatelessWidget {
                         ('Strong', formatKm(range.strongKm), true),
                         ('Reliable', formatKm(range.reliableKm), true),
                         ('Fringe', formatKm(range.fringeKm), true),
+                        if (range.isRepeater)
+                          (
+                            'Repeater reach',
+                            range.talkInLimited
+                                ? 'Two-way (talk-in limited for ${controller.receiver.label.toLowerCase()})'
+                                : 'Two-way (balanced for ${controller.receiver.label.toLowerCase()})',
+                            false,
+                          ),
                       ],
                       if (link != null) ...[
                         ('Distance', formatKm(link.distanceKm), true),
@@ -283,6 +291,19 @@ class FrequencyDetailSheet extends StatelessWidget {
                               : 'No estimate: this channel has no fixed transmitter location.')
                         : null,
                   ),
+                  if (range != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+                      child: Text(
+                        _estimateFootnote(live, range),
+                        key: const ValueKey('detail-range-footnote'),
+                        style: TextStyle(
+                          fontSize: 12,
+                          height: 1.4,
+                          color: AppTheme.textSecondary,
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -290,6 +311,33 @@ class FrequencyDetailSheet extends StatelessWidget {
         );
       },
     );
+  }
+
+  String _estimateFootnote(FrequencyRecord live, RangeEstimate range) {
+    final parts = <String>[
+      'How this is estimated: ${range.model} with a 4/3-earth radio horizon.',
+    ];
+    if (range.terrainEstimatedHaat) {
+      parts.add('Height above terrain estimated from USGS elevation.');
+    }
+    if (range.usedDefaultErp || range.usedDefaultHaat) {
+      final assumed = <String>[
+        if (range.usedDefaultErp)
+          '${live.effectiveErpWatts.toStringAsFixed(0)} W ERP',
+        if (range.usedDefaultHaat)
+          '${live.effectiveHaat.toStringAsFixed(0)} m HAAT',
+      ].join(' and ');
+      parts.add('Missing transmitter specs assume $assumed.');
+    }
+    if (range.isRepeater) {
+      parts.add(
+        'Repeater circles are capped to two-way talk-in reach for your selected radio.',
+      );
+    }
+    parts.add(
+      'Estimates only; local hills, ridges, and buildings between you and the site are not modeled.',
+    );
+    return parts.join(' ');
   }
 
   // Give tags over the glass a nearly opaque background without changing layout.
