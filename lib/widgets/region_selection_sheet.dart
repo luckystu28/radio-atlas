@@ -94,13 +94,11 @@ class _MultiPickSheetState extends State<MultiPickSheet> {
         if (!next.remove(item.id)) next.add(item.id);
         _set(next);
       }
+
       rows.add(
         ListTile(
           key: ValueKey('pick-${item.id}'),
-          leading: Checkbox(
-            value: checked,
-            onChanged: (_) => toggle(),
-          ),
+          leading: Checkbox(value: checked, onChanged: (_) => toggle()),
           title: Text(item.title),
           trailing: Text(
             formatCount(item.count),
@@ -117,9 +115,12 @@ class _MultiPickSheetState extends State<MultiPickSheet> {
     }
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: SizedBox(
-        height: MediaQuery.sizeOf(context).height * 0.8,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.8,
+        ),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
             const SizedBox(height: 10),
             Container(
@@ -132,26 +133,29 @@ class _MultiPickSheetState extends State<MultiPickSheet> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 14, 8, 0),
-              child: Row(
+              child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                alignment: WrapAlignment.spaceBetween,
                 children: [
-                  Expanded(
-                    child: Text(
-                      'Choose ${widget.title.toLowerCase()}',
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
+                  Text(
+                    'Choose ${widget.title.toLowerCase()}',
+                    style: Theme.of(context).textTheme.titleLarge,
                   ),
-                  TextButton(
-                    key: const ValueKey('pick-select-all'),
-                    onPressed: () => _set({
-                      ..._selected,
-                      for (final i in shown) i.id,
-                    }),
-                    child: const Text('Select all'),
-                  ),
-                  TextButton(
-                    key: const ValueKey('pick-clear'),
-                    onPressed: _selected.isEmpty ? null : () => _set({}),
-                    child: const Text('Clear'),
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      TextButton(
+                        key: const ValueKey('pick-select-all'),
+                        onPressed: () =>
+                            _set({..._selected, for (final i in shown) i.id}),
+                        child: const Text('Select all'),
+                      ),
+                      TextButton(
+                        key: const ValueKey('pick-clear'),
+                        onPressed: _selected.isEmpty ? null : () => _set({}),
+                        child: const Text('Clear'),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -168,7 +172,7 @@ class _MultiPickSheetState extends State<MultiPickSheet> {
                   onChanged: (v) => setState(() => _query = v),
                 ),
               ),
-            Expanded(
+            Flexible(
               child: rows.isEmpty
                   ? Center(
                       child: Text(
@@ -216,10 +220,7 @@ Future<void> _showMulti(BuildContext context, Widget sheet) {
 }
 
 /// Opens the searchable multi-select state list.
-Future<void> pickStateRegion(
-  BuildContext context,
-  AppController controller,
-) {
+Future<void> pickStateRegion(BuildContext context, AppController controller) {
   return _showMulti(
     context,
     MultiPickSheet(
@@ -238,10 +239,7 @@ Future<void> pickStateRegion(
 }
 
 /// Opens the searchable multi-select county list, grouped by selected state.
-Future<void> pickCountyRegion(
-  BuildContext context,
-  AppController controller,
-) {
+Future<void> pickCountyRegion(BuildContext context, AppController controller) {
   final states = controller.selectedStates;
   final counties = <CountyRef>[];
   if (states.isEmpty) {
@@ -265,7 +263,9 @@ Future<void> pickCountyRegion(
             id: c.countyFips,
             title: c.name,
             count: c.recordCount,
-            group: states.length == 1 ? null : names[c.stateCode] ?? c.stateCode,
+            group: states.length == 1
+                ? null
+                : names[c.stateCode] ?? c.stateCode,
           ),
       ],
       onChanged: (next) => controller.setRegions(
@@ -275,4 +275,3 @@ Future<void> pickCountyRegion(
     ),
   );
 }
-

@@ -76,11 +76,11 @@ void setEverything(AppController c) {
 
 void expectEverything(AppController c) {
   final f = c.filter;
-  expect(f.stateCode, 'PA');
+  expect(f.states, ['PA']);
   expect(f.text, 'fire');
-  expect(f.serviceType, 'Amateur/Ham');
-  expect(f.hardwareProfile, HardwareProfile.analogFmHandheld);
-  expect(f.signalMode, SignalModeFilter.fm);
+  expect(f.services, ['Amateur/Ham']);
+  expect(f.hardware, [HardwareProfile.analogFmHandheld]);
+  expect(f.signals, [SignalModeFilter.fm]);
   expect(f.minHz, 144e6);
   expect(f.maxHz, 148e6);
   expect(f.favoritesOnly, isTrue);
@@ -125,7 +125,7 @@ void main() {
 
     final again = await launch();
     expectEverything(again);
-    expect(again.filter.countyFips, county.countyFips);
+    expect(again.filter.counties, [county.countyFips]);
     expect(again.total, c.total);
   });
 
@@ -150,13 +150,11 @@ void main() {
       '{"schemaVersion": "2"}',
       '{"tab": "map"}',
     ]) {
-      SharedPreferences.setMockInitialValues({
-        AppController.lastViewKey: raw,
-      });
+      SharedPreferences.setMockInitialValues({AppController.lastViewKey: raw});
       final c = await launch();
       expect(c.lastTab, 0, reason: raw);
-      expect(c.filter.stateCode, isNull, reason: raw);
-      expect(c.filter.serviceType, isNull, reason: raw);
+      expect(c.filter.states, isEmpty, reason: raw);
+      expect(c.filter.services, isEmpty, reason: raw);
       expect(c.receiver.kind, ReceiverKind.handheldRubberDuck, reason: raw);
     }
   });
@@ -189,9 +187,9 @@ void main() {
     final c = await launch();
     expect(c.lastTab, 0);
     expect(c.filter.text, isNull);
-    expect(c.filter.serviceType, 'Marine');
-    expect(c.filter.hardwareProfile, isNull);
-    expect(c.filter.signalMode, isNull);
+    expect(c.filter.services, ['Marine']);
+    expect(c.filter.hardware, isEmpty);
+    expect(c.filter.signals, isEmpty);
     expect(c.filter.minHz, isNull);
     expect(c.filter.maxHz, isNull);
     expect(c.filter.favoritesOnly, isFalse);
@@ -214,9 +212,9 @@ void main() {
       }),
     });
     var c = await launch();
-    expect(c.filter.stateCode, isNull);
-    expect(c.filter.countyFips, isNull);
-    expect(c.filter.serviceType, 'Marine');
+    expect(c.filter.states, isEmpty);
+    expect(c.filter.counties, isEmpty);
+    expect(c.filter.services, ['Marine']);
 
     // A county from another state is dropped, the state is kept.
     final de = services.counties.firstWhere((x) => x.stateCode == 'DE');
@@ -230,8 +228,8 @@ void main() {
       }),
     });
     c = await launch();
-    expect(c.filter.stateCode, 'PA');
-    expect(c.filter.countyFips, isNull);
+    expect(c.filter.states, ['PA']);
+    expect(c.filter.counties, isEmpty);
   });
 
   test('version 1 single-value payload migrates', () async {
@@ -252,11 +250,11 @@ void main() {
     final c = await launch();
     expect(c.lastTab, 3);
     expect(c.filter.text, 'ems');
-    expect(c.filter.stateCode, 'PA');
-    expect(c.filter.countyFips, county.countyFips);
-    expect(c.filter.serviceType, 'Amateur/Ham');
-    expect(c.filter.hardwareProfile, HardwareProfile.gmrsFrs);
-    expect(c.filter.signalMode, SignalModeFilter.dmr);
+    expect(c.filter.states, ['PA']);
+    expect(c.filter.counties, [county.countyFips]);
+    expect(c.filter.services, ['Amateur/Ham']);
+    expect(c.filter.hardware, [HardwareProfile.gmrsFrs]);
+    expect(c.filter.signals, [SignalModeFilter.dmr]);
     expect(c.filter.repeatersOnly, isTrue);
   });
 
@@ -274,7 +272,7 @@ void main() {
     c = await launch();
     expect(c.rememberLastView, isFalse);
     expect(c.lastTab, 0);
-    expect(c.filter.stateCode, isNull);
+    expect(c.filter.states, isEmpty);
     expect(c.filter.text, isNull);
 
     await c.setRememberLastView(true);
@@ -305,8 +303,8 @@ void main() {
       expect(saved['search'], 'fire');
 
       final again = await launch();
-      expect(again.filter.stateCode, isNull);
-      expect(again.filter.serviceType, isNull);
+      expect(again.filter.states, isEmpty);
+      expect(again.filter.services, isEmpty);
       expect(again.filter.text, 'fire');
     }
   });
@@ -321,16 +319,15 @@ void main() {
     final again = await launch();
     await showApp(tester, again);
     expect(find.byType(MapPage), findsOneWidget);
-    final badge = find.byKey(const ValueKey('filter-count-badge')).hitTestable();
+    final badge = find
+        .byKey(const ValueKey('filter-count-badge'))
+        .hitTestable();
     expect(badge, findsOneWidget);
-    final chips = activeFilterChips(
-      again,
-      showMapControls: true,
-    );
+    final chips = activeFilterChips(again, showMapControls: true);
     expect(
-      tester.widget<Text>(
-        find.descendant(of: badge, matching: find.byType(Text)),
-      ).data,
+      tester
+          .widget<Text>(find.descendant(of: badge, matching: find.byType(Text)))
+          .data,
       '${chips.length}',
     );
     expect(find.byKey(const ValueKey('active-filter-chips')), findsOneWidget);
@@ -378,9 +375,6 @@ void main() {
     await tester.tap(toggle);
     await settle(tester, 3);
     expect(c.rememberLastView, isFalse);
-    expect(
-      (await prefs()).getBool(AppController.rememberLastViewKey),
-      isFalse,
-    );
+    expect((await prefs()).getBool(AppController.rememberLastViewKey), isFalse);
   });
 }

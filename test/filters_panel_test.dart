@@ -104,6 +104,14 @@ Future<void> pickDropdown(WidgetTester tester, String key, String label) async {
   await settle(tester);
 }
 
+/// Scrolls a multi-select chip (or a group's Clear) into view and taps it.
+Future<void> tapChip(WidgetTester tester, String key) async {
+  final target = find.byKey(ValueKey(key));
+  await scrollSheetTo(tester, target);
+  await tester.tap(target);
+  await settle(tester);
+}
+
 /// No scrollable on screen may scroll horizontally.
 void expectNoHorizontalScrollables(WidgetTester tester) {
   for (final e in find.byType(Scrollable).evaluate()) {
@@ -581,8 +589,8 @@ void main() {
       // Map-only controls are not shown on Explore.
       expect(find.byKey(const ValueKey('map-receiver')), findsNothing);
 
-      await pickDropdown(tester, 'filter-service', 'Amateur/Ham');
-      expect(controller.filter.serviceType, 'Amateur/Ham');
+      await tapChip(tester, 'filter-service-Amateur/Ham');
+      expect(controller.filter.services, ['Amateur/Ham']);
       await pickDropdown(
         tester,
         'filter-repeaters-menu',
@@ -592,11 +600,15 @@ void main() {
       await scrollSheetTo(tester, find.byKey(const ValueKey('band-uhf')));
       await tester.tap(find.byKey(const ValueKey('band-uhf')));
       await settle(tester);
-      expect(controller.filter.minHz, FrequencyBandPreset.uhf.minHz);
+      expect(controller.filter.selectedBands, ['uhf']);
+      expect(controller.filter.minHz, isNull);
       await tester.enterText(
         find.byKey(const ValueKey('filter-min-mhz')),
         '144',
       );
+      await settle(tester);
+      await tester.ensureVisible(find.byKey(const ValueKey('filter-max-mhz')));
+      await settle(tester);
       await tester.enterText(
         find.byKey(const ValueKey('filter-max-mhz')),
         '148',
@@ -604,17 +616,16 @@ void main() {
       await settle(tester);
       expect(controller.filter.minHz, 144e6);
       expect(controller.filter.maxHz, 148e6);
-      await pickDropdown(tester, 'filter-hardware', 'Any hardware');
-      await pickDropdown(tester, 'filter-hardware', 'Marine VHF');
-      expect(controller.filter.hardwareProfile, HardwareProfile.marineVhf);
-      await pickDropdown(tester, 'filter-hardware', 'Any hardware');
-      expect(controller.filter.hardwareProfile, isNull);
-      await pickDropdown(tester, 'filter-signal-mode', 'DMR');
-      expect(controller.filter.signalMode, SignalModeFilter.dmr);
-      await pickDropdown(tester, 'filter-signal-mode', 'Any mode');
-      expect(controller.filter.signalMode, isNull);
-      await pickDropdown(tester, 'filter-service', 'All services');
-      expect(controller.filter.serviceType, isNull);
+      await tapChip(tester, 'filter-hardware-marineVhf');
+      expect(controller.filter.hardware, [HardwareProfile.marineVhf]);
+      await tapChip(tester, 'filter-hardware-clear');
+      expect(controller.filter.hardware, isEmpty);
+      await tapChip(tester, 'filter-signal-mode-dmr');
+      expect(controller.filter.signals, [SignalModeFilter.dmr]);
+      await tapChip(tester, 'filter-signal-mode-clear');
+      expect(controller.filter.signals, isEmpty);
+      await tapChip(tester, 'filter-service-clear');
+      expect(controller.filter.services, isEmpty);
 
       // State + county through the searchable pickers.
       await scrollSheetTo(tester, find.byKey(const ValueKey('filter-state')));
@@ -624,15 +635,17 @@ void main() {
       await settle(tester, 3);
       await tester.tap(find.widgetWithText(ListTile, 'Pennsylvania').last);
       await settle(tester);
-      expect(controller.filter.stateCode, 'PA');
+      expect(controller.filter.states, ['PA']);
+      await tester.tap(find.byKey(const ValueKey('pick-done')));
+      await settle(tester);
 
       await tester.tap(find.byKey(const ValueKey('filters-reset-all')));
       await settle(tester);
-      expect(controller.filter.stateCode, isNull);
-      expect(controller.filter.countyFips, isNull);
+      expect(controller.filter.states, isEmpty);
+      expect(controller.filter.counties, isEmpty);
       expect(controller.filter.repeatersOnly, isFalse);
       expect(controller.filter.hasFrequencyRange, isFalse);
-      expect(controller.filter.serviceType, isNull);
+      expect(controller.filter.services, isEmpty);
 
       await tester.tap(find.byKey(const ValueKey('filters-done')));
       await settle(tester);
@@ -671,11 +684,11 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('chip-service')));
       await settle(tester, 2);
-      expect(controller.filter.serviceType, isNull);
+      expect(controller.filter.services, isEmpty);
       expect(badge(), '2');
       await tester.tap(find.byKey(const ValueKey('chip-state')));
       await settle(tester, 2);
-      expect(controller.filter.stateCode, isNull);
+      expect(controller.filter.states, isEmpty);
 
       await tester.tap(find.byKey(const ValueKey('filter-reset')));
       await settle(tester, 2);
@@ -689,12 +702,12 @@ void main() {
       addTearDown(tester.view.reset);
       final controller = await pumpApp(tester);
       await openSheet(tester);
-      await pickDropdown(tester, 'filter-service', 'Marine');
+      await tapChip(tester, 'filter-service-Marine');
       await tester.tap(find.byKey(const ValueKey('filters-done')));
       await settle(tester);
       await tester.tap(find.text('Map').hitTestable());
       await settle(tester);
-      expect(controller.filter.serviceType, 'Marine');
+      expect(controller.filter.services, ['Marine']);
       expect(
         find.byKey(const ValueKey('chip-service')).hitTestable(),
         findsOneWidget,

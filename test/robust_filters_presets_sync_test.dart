@@ -456,18 +456,26 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('filters-sheet')), findsOneWidget);
       expect(find.byKey(const ValueKey('filter-service')), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('filter-repeaters-menu')),
-        findsOneWidget,
-      );
-      expect(find.byKey(const ValueKey('band-vhf')), findsOneWidget);
-      expect(find.byKey(const ValueKey('filter-min-mhz')), findsOneWidget);
       final sheetScroll = find
           .descendant(
             of: find.byKey(const ValueKey('filters-sheet')),
             matching: find.byType(Scrollable),
           )
           .first;
+      // The multi-select groups make the sheet longer, so scroll to each row.
+      for (final key in [
+        'filter-repeaters-menu',
+        'band-vhf',
+        'filter-min-mhz',
+      ]) {
+        await tester.scrollUntilVisible(
+          find.byKey(ValueKey(key)),
+          200,
+          scrollable: sheetScroll,
+        );
+        await tester.pumpAndSettle();
+        expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);
+      }
       await tester.scrollUntilVisible(
         find.byKey(const ValueKey('filter-signal-mode')),
         200,
@@ -525,6 +533,18 @@ void main() {
       await tester.pump();
       await tester.tap(find.byKey(const ValueKey('filters-button')));
       await tester.pumpAndSettle();
+      final bandScroll = find
+          .descendant(
+            of: find.byKey(const ValueKey('filters-sheet')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('band-vhf')),
+        200,
+        scrollable: bandScroll,
+      );
+      await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('band-vhf')), findsOneWidget);
       await tester.ensureVisible(find.byKey(const ValueKey('band-vhf')));
       await tester.tap(find.byKey(const ValueKey('band-vhf')));
@@ -532,8 +552,8 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('filters-done')));
       await tester.pumpAndSettle();
       await tester.pump();
-      expect(controller.filter.minHz, FrequencyBandPreset.vhf.minHz);
-      expect(controller.filter.maxHz, FrequencyBandPreset.vhf.maxHz);
+      expect(controller.filter.selectedBands, ['vhf']);
+      expect(controller.filter.hasCustomRange, isFalse);
       expect(controller.filter.hasFrequencyRange, isTrue);
       expect(find.byKey(const ValueKey('filter-count-badge')), findsOneWidget);
       db.close();

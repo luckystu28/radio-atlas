@@ -248,6 +248,10 @@ void main() {
         await base.scrollSheetTo(tester, max);
 
         await tester.enterText(min, '144,5');
+        // Entering a custom min shows the note that bands are off, which can
+        // push Max MHz out of view.
+        await tester.ensureVisible(max);
+        await tester.pump();
         await tester.enterText(max, '146,25');
         await base.settle(tester, 2);
         expect(c.filter.minHz, 144500000);
@@ -337,9 +341,11 @@ void main() {
       await base.settle(tester, 3);
       await tester.tap(find.widgetWithText(ListTile, 'Pennsylvania').last);
       await base.settle(tester);
+      await tester.tap(find.byKey(const ValueKey('pick-done')));
+      await base.settle(tester);
       await tester.tap(find.byKey(const ValueKey('filters-done')));
       await base.settle(tester);
-      expect(c.filter.stateCode, 'PA');
+      expect(c.filter.states, ['PA']);
 
       await goTo(tester, 'Map');
       expectMapInSelectedRegion();
@@ -355,9 +361,11 @@ void main() {
       await base.settle(tester, 3);
       await tester.tap(find.widgetWithText(ListTile, county.name).last);
       await base.settle(tester);
+      await tester.tap(find.byKey(const ValueKey('pick-done')));
+      await base.settle(tester);
       await tester.tap(find.byKey(const ValueKey('filters-done')));
       await base.settle(tester);
-      expect(c.filter.countyFips, isNotNull);
+      expect(c.filter.counties, [county.countyFips]);
 
       await goTo(tester, 'Map');
       expectMapInSelectedRegion();

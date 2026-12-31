@@ -137,12 +137,16 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('Delaware'));
     await tester.pumpAndSettle();
-    expect(controller.filter.stateCode, 'DE');
+    expect(controller.filter.states, ['DE']);
+    await tester.tap(find.byKey(const ValueKey('pick-done')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('filter-county')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Sussex County'));
     await tester.pumpAndSettle();
-    expect(controller.filter.countyFips, '10005');
+    expect(controller.filter.counties, ['10005']);
+    await tester.tap(find.byKey(const ValueKey('pick-done')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('filters-done')));
     await tester.pumpAndSettle();
     expect(
