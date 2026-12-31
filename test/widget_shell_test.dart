@@ -165,19 +165,11 @@ void main() {
     // Topo remains the default until a style is picked.
     expect(controller.mapStyle.name, 'topo');
     expect(find.textContaining('USGS'), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.layers));
-    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.layers), findsNothing);
+    expect(find.byTooltip('Map style'), findsNothing);
     for (final removed in ['Street', 'Dark', 'Satellite']) {
       expect(find.text(removed), findsNothing);
     }
-    final topoItem = find.ancestor(
-      of: find.text('Topo'),
-      matching: find.byWidgetPredicate((w) => w is CheckedPopupMenuItem),
-    );
-    expect(topoItem, findsOneWidget);
-    // The text inside the menu item does not itself receive hit tests.
-    await tester.tap(topoItem);
-    await tester.pumpAndSettle();
     expect(controller.mapStyle.name, 'topo');
     expect(find.textContaining('USGS The National Map'), findsOneWidget);
 

@@ -151,16 +151,26 @@ class _TermsGateState extends State<TermsGate> {
                             color: AppTheme.teal,
                           ),
                           const SizedBox(height: 20),
-                          if (notice != null) notice.render(context),
                           if (notice != null)
-                            Align(
-                              alignment: Alignment.centerLeft,
-                              child: TextButton.icon(
-                                key: const ValueKey('terms-notice-read'),
-                                onPressed: () => openTerms(context),
-                                icon: const Icon(Icons.description_outlined),
-                                label: const Text('Read Terms of Use'),
-                              ),
+                            notice.render(context, noticeLinks: true),
+                          if (notice != null)
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 4,
+                              children: [
+                                TextButton.icon(
+                                  key: const ValueKey('terms-notice-read'),
+                                  onPressed: () => openTerms(context),
+                                  icon: const Icon(Icons.description_outlined),
+                                  label: const Text('Terms of Use'),
+                                ),
+                                TextButton.icon(
+                                  key: const ValueKey('terms-notice-privacy'),
+                                  onPressed: () => openPrivacyPolicy(context),
+                                  icon: const Icon(Icons.open_in_new),
+                                  label: const Text('Privacy Policy'),
+                                ),
+                              ],
                             ),
                         ],
                       ),
@@ -308,8 +318,16 @@ class LegalDocument {
     return spans;
   }
 
-  Widget render(BuildContext context) {
-    final paragraphs = source.trim().split(RegExp(r'\n\s*\n'));
+  static const termsUrl = 'https://appversed.com/radio-atlas/terms.html';
+
+  Widget render(BuildContext context, {bool noticeLinks = false}) {
+    var text = source.trim();
+    if (noticeLinks) {
+      text = text
+          .replaceAll(' ($termsUrl)', '')
+          .replaceAll(' (${Terms.privacyUrl})', '');
+    }
+    final paragraphs = text.split(RegExp(r'\n\s*\n'));
     for (var i = 0; i < paragraphs.length; i++) {
       final paragraph = paragraphs[i];
       final newline = paragraph.indexOf(String.fromCharCode(10));

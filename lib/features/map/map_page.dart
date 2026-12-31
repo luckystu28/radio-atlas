@@ -294,20 +294,13 @@ class _MapPageState extends State<MapPage> {
         showLogo: true,
         intensity: 0.6,
         actions: [
-          PopupMenuButton<MapStyle>(
-            tooltip: 'Map style',
-            icon: const Icon(Icons.layers),
-            initialValue: style,
-            onSelected: controller.setMapStyle,
-            itemBuilder: (_) => [
-              for (final s in MapStyle.values)
-                CheckedPopupMenuItem(
-                  value: s,
-                  checked: s == style,
-                  child: Text(s.label),
-                ),
-            ],
-          ),
+          if (MapStyle.values.length > 1)
+            MapLayerPicker<MapStyle>(
+              styles: MapStyle.values,
+              selected: style,
+              labelOf: (s) => s.label,
+              onSelected: controller.setMapStyle,
+            ),
           IconButton(
             tooltip: 'Go to my location',
             onPressed: () => _locate(move: true),
@@ -681,6 +674,41 @@ class _SelectedChannelBar extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Lets the user choose a basemap only when there is more than one.
+class MapLayerPicker<T> extends StatelessWidget {
+  const MapLayerPicker({
+    super.key,
+    required this.styles,
+    required this.selected,
+    required this.labelOf,
+    required this.onSelected,
+  });
+
+  final List<T> styles;
+  final T selected;
+  final String Function(T) labelOf;
+  final ValueChanged<T> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    if (styles.length < 2) return const SizedBox.shrink();
+    return PopupMenuButton<T>(
+      tooltip: 'Map style',
+      icon: const Icon(Icons.layers),
+      initialValue: styles.contains(selected) ? selected : null,
+      onSelected: onSelected,
+      itemBuilder: (_) => [
+        for (final s in styles)
+          CheckedPopupMenuItem<T>(
+            value: s,
+            checked: s == selected,
+            child: Text(labelOf(s)),
+          ),
+      ],
     );
   }
 }

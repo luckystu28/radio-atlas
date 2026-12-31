@@ -335,7 +335,7 @@ void main() {
     await snap(tester, '11_before_you_start');
   });
 
-  testWidgets('settings about terms and map layer picker', (tester) async {
+  testWidgets('settings about terms and map without layer picker', (tester) async {
     phone(tester);
     final root = Directory.systemTemp.createTempSync('ra_legal_shots_');
     final db = AppDatabase.memory();
@@ -363,6 +363,7 @@ void main() {
     position.jumpTo(position.maxScrollExtent);
     await settle(tester);
     expect(terms.hitTestable(), findsOneWidget);
+    expect(find.text('Version 1.4.2'), findsOneWidget);
     await snap(tester, '12_settings_about');
 
     await tester.tap(terms);
@@ -381,9 +382,8 @@ void main() {
     await settle(tester);
     await tester.tap(find.text('Map').last);
     await settle(tester);
-    await tester.tap(find.byTooltip('Map style'));
-    await settle(tester);
-    expect(find.text('Topo'), findsOneWidget);
-    await snap(tester, '14_map_layer_picker');
+    expect(find.byTooltip('Map style'), findsNothing);
+    expect(find.byTooltip('Go to my location'), findsOneWidget);
+    await snap(tester, '15_map_no_layer_picker');
   });
 }

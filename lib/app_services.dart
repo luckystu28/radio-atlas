@@ -139,6 +139,7 @@ class AppServices {
       tileCache: tiles,
       index: index,
       loadState: loadState,
+      cachedStateVersion: dl.cachedStateVersion,
     );
     await packs.ensureReady();
     Directory(p.join(root.path, 'exports')).createSync(recursive: true);

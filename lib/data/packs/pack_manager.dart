@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import '../../core/geo/geo_math.dart';
 import '../../core/network/network_gate.dart';
 import '../catalog/bundled_catalog.dart';
+import '../catalog/catalog_seeder.dart';
 import '../db/app_database.dart';
 import '../importers/sqlite_importer.dart';
 import '../models/frequency_record.dart';
@@ -21,6 +22,7 @@ class PackManager {
     required this.tileCache,
     required this.index,
     required this.loadState,
+    this.cachedStateVersion,
   });
 
   AppDatabase db;
@@ -29,6 +31,7 @@ class PackManager {
   final TileCache tileCache;
   final CatalogIndex index;
   final StateBytesLoader loadState;
+  final String? Function(String code)? cachedStateVersion;
 
   final Map<String, bool> _paused = {};
   final Map<String, PackInfo> _active = {};
@@ -122,6 +125,7 @@ class PackManager {
       onProgress?.call(next);
     }
 
+    String? downloadedVersion;
     PackInfo finish(PackInfo done) {
       _active.remove(packId);
       db.upsertPack(done);
@@ -145,8 +149,10 @@ class PackManager {
       if (wanted.isNotEmpty) {
         final stateCode = refs.first.stateCode;
         final byCounty = <String, List<FrequencyRecord>>{};
+        final bytes = await loadState(stateCode);
+        downloadedVersion = cachedStateVersion?.call(stateCode);
         StatePackReader(
-          await loadState(stateCode),
+          bytes,
           stateCode: stateCode,
           counties: index.packOrder(stateCode),
           services: index.services,
@@ -226,7 +232,21 @@ class PackManager {
       }
       if (refs.isNotEmpty) {
         final stateCode = refs.first.stateCode;
-        final nextLoaded = db.loadedStates().toSet()..add(stateCode);
+        final nextLoaded = db.loadedStates().toSet();
+        if (wanted.isNotEmpty || !nextLoaded.contains(stateCode)) {
+          CatalogSeeder.preserveStateVersions(db);
+          final key = CatalogSeeder.stateVersionKey(stateCode);
+          final previous = nextLoaded.contains(stateCode)
+              ? db.getMeta(key)
+              : null;
+          final version =
+              downloadedVersion ??
+              (previous != null && previous.isNotEmpty
+                  ? previous
+                  : (db.getMeta(CatalogSeeder.versionKey) ?? index.version));
+          db.setMeta(key, version);
+        }
+        nextLoaded.add(stateCode);
         db.setLoadedStates(nextLoaded);
       }
       final records = refs.fold(0, (sum, r) => sum + r.recordCount);
@@ -274,7 +294,13 @@ class PackManager {
       final nextLoaded = db.loadedStates().toSet()..remove(stateCode);
       db.setLoadedStates(nextLoaded);
       if (isValidStateCode(stateCode)) {
+        db.raw.execute('DELETE FROM meta WHERE key = ?', [
+          CatalogSeeder.stateVersionKey(stateCode),
+        ]);
         for (final cached in [
+          File(
+            p.join(rootDir.path, 'catalog_cache', 'state-$stateCode.version'),
+          ),
           File(p.join(rootDir.path, 'catalog_cache', 'state-$stateCode.bin')),
           File(p.join(rootDir.path, 'catalog_cache', '$stateCode.bin')),
           File(

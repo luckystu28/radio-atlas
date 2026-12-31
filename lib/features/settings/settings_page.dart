@@ -3,9 +3,11 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
 import '../../app_controller.dart';
+import '../../data/catalog/catalog_seeder.dart';
 import '../../core/formatters.dart';
 import '../../core/network/connectivity_probe.dart';
 import '../../core/theme/app_theme.dart';
@@ -25,8 +27,17 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
+  late final Future<PackageInfo?> _packageInfo = _loadPackageInfo();
   String? _status;
   bool _failed = false;
+
+  static Future<PackageInfo?> _loadPackageInfo() async {
+    try {
+      return await PackageInfo.fromPlatform();
+    } catch (_) {
+      return null;
+    }
+  }
 
   Future<void> _checkCatalogNow(AppController controller) async {
     if (controller.strictOffline) {
@@ -159,6 +170,10 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<AppController>();
+    final dataDate = CatalogSeeder.dataDate(
+      controller.services.db,
+      controller.services.index.version,
+    );
     return Scaffold(
       appBar: const WaveAppBar(title: 'Import & Settings', showLogo: true),
       body: ListView(
@@ -413,9 +428,12 @@ class _SettingsPageState extends State<SettingsPage> {
                     color: AppTheme.textSecondary,
                     small: true,
                   ),
-                  title: Text('Data date ${controller.services.index.version}'),
+                  title: Text('Data date ${dataDate.label}'),
                   subtitle: Text(
-                    'FCC licences do not list tones, talkgroups or encryption, so those are blank for licensed channels.',
+                    dataDate.mixed
+                        ? 'Downloaded states range from ${dataDate.oldest} to ${dataDate.newest}. '
+                              'FCC licences do not list tones, talkgroups or encryption, so those are blank for licensed channels.'
+                        : 'FCC licences do not list tones, talkgroups or encryption, so those are blank for licensed channels.',
                     style: TextStyle(color: AppTheme.textSecondary),
                   ),
                 ),
@@ -448,16 +466,32 @@ class _SettingsPageState extends State<SettingsPage> {
                               style: Theme.of(context).textTheme.titleLarge,
                             ),
                             const SizedBox(height: 2),
-                            Text(
-                              'Version $appVersion',
-                              style: AppTheme.mono(
-                                size: 12.5,
-                                color: AppTheme.teal,
-                              ),
+                            FutureBuilder<PackageInfo?>(
+                              future: _packageInfo,
+                              builder: (context, snapshot) {
+                                final version = snapshot.data?.version ?? '';
+                                final String label;
+                                if (snapshot.connectionState !=
+                                    ConnectionState.done) {
+                                  label = '';
+                                } else if (version.isEmpty) {
+                                  label = 'Version unavailable';
+                                } else {
+                                  label = 'Version $version';
+                                }
+                                return Text(
+                                  label,
+                                  key: const ValueKey('settings-app-version'),
+                                  style: AppTheme.mono(
+                                    size: 12.5,
+                                    color: AppTheme.teal,
+                                  ),
+                                );
+                              },
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              'Offline-first US radio frequency explorer with county packs, maps and estimated range.',
+                              'Offline-first US radio frequency explorer with downloadable states, maps and estimated range.',
                               style: TextStyle(
                                 color: AppTheme.textSecondary,
                                 fontSize: 12.5,
@@ -515,8 +549,6 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 }
-
-const appVersion = '1.3.0';
 
 class _Group extends StatelessWidget {
   const _Group({required this.child});

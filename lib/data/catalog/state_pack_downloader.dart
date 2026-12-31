@@ -214,6 +214,36 @@ class StatePackDownloader {
     return File(p.join(cacheDir.path, 'state-$code.bin'));
   }
 
+  File _cachedVersionFile(String stateCode) {
+    final code = normalizeStateCode(stateCode);
+    return File(p.join(cacheDir.path, 'state-$code.version'));
+  }
+
+  /// Catalog version recorded when this cached state was downloaded.
+  String? cachedStateVersion(String stateCode) {
+    try {
+      final file = _cachedVersionFile(stateCode);
+      if (!file.existsSync()) return null;
+      final version = file.readAsStringSync().trim();
+      return version.isEmpty ? null : version;
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  void _writeCachedVersion(String stateCode, String version) {
+    try {
+      final file = _cachedVersionFile(stateCode);
+      if (version.isEmpty) {
+        if (file.existsSync()) file.deleteSync();
+      } else {
+        file.writeAsStringSync(version, flush: true);
+      }
+    } on FileSystemException {
+      // Version metadata is informational; keep the verified download usable.
+    }
+  }
+
   /// Creates a client whose underlying connections honor [connectTimeout].
   http.Client createHttpClient() =>
       IOClient(HttpClient()..connectionTimeout = connectTimeout);
@@ -724,6 +754,7 @@ class StatePackDownloader {
             ),
           );
 
+          _writeCachedVersion(code, '');
           await downloadFileResumable(
             client: client,
             url: entry.url,
@@ -755,6 +786,7 @@ class StatePackDownloader {
               );
             },
           );
+          _writeCachedVersion(code, resolved.version);
           bytesDoneBefore += entry.size > 0 ? entry.size : dest.lengthSync();
           out[code] = dest;
         }
@@ -806,7 +838,9 @@ class StatePackDownloader {
         final code = wantedFiles[base];
         if (code == null) continue;
         final dest = cachedStateFile(code);
+        _writeCachedVersion(code, '');
         await dest.writeAsBytes(file.content as List<int>, flush: true);
+        _writeCachedVersion(code, resolved.version);
         out[code] = dest;
       }
       if (zipDest.existsSync()) zipDest.deleteSync();

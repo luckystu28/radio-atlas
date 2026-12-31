@@ -14,6 +14,71 @@ class SeedProgress {
 class CatalogSeeder {
   static const versionKey = 'catalog_version';
 
+  static String stateVersionKey(String code) =>
+      'state_version_${code.trim().toUpperCase()}';
+
+  static void _recordStateVersions(
+    AppDatabase db,
+    Iterable<String> codes,
+    String version,
+  ) {
+    for (final code in codes) {
+      final upper = code.trim().toUpperCase();
+      if (upper != nationwideState) db.setMeta(stateVersionKey(upper), version);
+    }
+  }
+
+  /// Older databases stored only one catalog version. Preserve it for each
+  /// loaded state before another state is updated to a different version.
+  static void preserveStateVersions(AppDatabase db) {
+    final previous = db.getMeta(versionKey);
+    if (previous == null || previous.isEmpty) return;
+    for (final code in db.loadedStates()) {
+      final saved = db.getMeta(stateVersionKey(code));
+      if (saved == null || saved.isEmpty) {
+        db.setMeta(stateVersionKey(code), previous);
+      }
+    }
+  }
+
+  /// The data date shown in Settings, based only on currently loaded states.
+  static CatalogDataDate dataDate(AppDatabase db, String bundledVersion) {
+    final loaded = db
+        .loadedStates()
+        .where((c) => c != nationwideState)
+        .toList();
+    if (loaded.isEmpty) {
+      return CatalogDataDate(newest: bundledVersion, oldest: bundledVersion);
+    }
+    final versions = <String>[];
+    for (final code in loaded) {
+      var version = db.getMeta(stateVersionKey(code));
+      if (version == null || version.isEmpty) version = db.getMeta(versionKey);
+      if (version != null && version.isNotEmpty) versions.add(version);
+    }
+    if (versions.isEmpty) {
+      return const CatalogDataDate(newest: 'unknown', oldest: 'unknown');
+    }
+    versions.sort(_compareVersions);
+    return CatalogDataDate(newest: versions.last, oldest: versions.first);
+  }
+
+  static int _compareVersions(String a, String b) {
+    if (a == b) return 0;
+    List<int> parts(String v) => RegExp('[0-9]+')
+        .allMatches(v)
+        .map((m) => int.tryParse(m.group(0)!) ?? 0)
+        .toList();
+    final x = parts(a);
+    final y = parts(b);
+    final n = x.length > y.length ? x.length : y.length;
+    for (var i = 0; i < n; i++) {
+      final c = (i < x.length ? x[i] : 0).compareTo(i < y.length ? y[i] : 0);
+      if (c != 0) return c;
+    }
+    return a.compareTo(b);
+  }
+
   static bool needsSeed(AppDatabase db, CatalogIndex index) =>
       db.getMeta(versionKey) != index.version;
 
@@ -55,6 +120,7 @@ class CatalogSeeder {
     );
     db.markCatalogInstalled(index, onlyStates: onlyStates);
     db.setLoadedStates(onlyStates ?? index.states.map((s) => s.code));
+    _recordStateVersions(db, db.loadedStates(), index.version);
     db.setMeta(versionKey, index.version);
     db.setMeta(setupCompleteKey, '1');
     onProgress?.call(const SeedProgress(1, 'Ready'));
@@ -153,6 +219,7 @@ class CatalogSeeder {
     );
     db.markCatalogInstalled(index, onlyStates: normalized);
     db.setLoadedStates(normalized);
+    _recordStateVersions(db, normalized, versionOverride ?? index.version);
     db.setMeta(versionKey, versionOverride ?? index.version);
     db.setMeta(setupCompleteKey, '1');
     onProgress?.call(const SeedProgress(1, 'Ready'));
@@ -175,6 +242,7 @@ class CatalogSeeder {
             .toSet()
             .toList()
           ..sort();
+    preserveStateVersions(db);
     var inserted = 0;
     for (final code in normalized) {
       final favRows = db.raw
@@ -214,6 +282,10 @@ class CatalogSeeder {
     }
     final existing = db.loadedStates().toSet()..addAll(normalized);
     db.setLoadedStates(existing);
+    final loadedVersion = versionOverride != null && versionOverride.isNotEmpty
+        ? versionOverride
+        : (db.getMeta(versionKey) ?? index.version);
+    _recordStateVersions(db, normalized, loadedVersion);
     if (versionOverride != null && versionOverride.isNotEmpty) {
       db.setMeta(versionKey, versionOverride);
     }
@@ -278,4 +350,14 @@ class CatalogSeeder {
     }
     out.send(true);
   }
+}
+
+class CatalogDataDate {
+  const CatalogDataDate({required this.newest, required this.oldest});
+
+  final String newest;
+  final String oldest;
+
+  bool get mixed => newest != oldest;
+  String get label => '$newest${mixed ? ' (mixed)' : ''}';
 }
