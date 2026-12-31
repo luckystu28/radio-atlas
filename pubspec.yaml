@@ -37,6 +37,8 @@ flutter:
     - assets/catalog/catalog.json
     - assets/catalog/US.bin
     - assets/logo/radio_atlas_logo.png
+    - assets/legal/terms.md
+    - assets/legal/before_you_start.md
   shaders:
     - shaders/fluted_glass.frag
   fonts:

@@ -279,7 +279,7 @@ class _MapPageState extends State<MapPage> {
 
     TileLayer tiles({bool labels = false}) => TileLayer(
       key: ValueKey('${style.name}-$labels'),
-      urlTemplate: labels ? style.labelsUrl : style.url,
+      urlTemplate: style.url,
       userAgentPackageName: 'com.radioatlas.radio_atlas',
       maxNativeZoom: style.maxNativeZoom,
       tileProvider: placeholder
@@ -370,7 +370,6 @@ class _MapPageState extends State<MapPage> {
                       ),
                       children: [
                         tiles(),
-                        if (style.labelsUrl != null) tiles(labels: true),
                         if (selected != null &&
                             selected.hasLocation &&
                             range != null)

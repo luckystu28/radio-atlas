@@ -13,6 +13,7 @@ import '../../widgets/catalog_auto_update_choice.dart';
 import '../../widgets/metered_download_dialog.dart';
 import '../../widgets/ui_kit.dart';
 import '../../widgets/wave_background.dart';
+import '../legal/terms.dart';
 import '../presets/presets_page.dart';
 import 'appearance_section.dart';
 
@@ -469,6 +470,44 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ),
               ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          _Group(
+            child: Column(
+              children: [
+                ListTile(
+                  key: const ValueKey('settings-terms'),
+                  leading: _IconBadge(
+                    icon: Icons.description_outlined,
+                    color: AppTheme.textSecondary,
+                    small: true,
+                  ),
+                  title: const Text('Terms of Use'),
+                  subtitle: Text(
+                    'Available offline',
+                    style: TextStyle(color: AppTheme.textSecondary),
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => openTerms(context),
+                ),
+                const Divider(indent: 64),
+                ListTile(
+                  key: const ValueKey('settings-privacy'),
+                  leading: _IconBadge(
+                    icon: Icons.privacy_tip_outlined,
+                    color: AppTheme.textSecondary,
+                    small: true,
+                  ),
+                  title: const Text('Privacy Policy'),
+                  subtitle: Text(
+                    Terms.privacyUrl,
+                    style: TextStyle(color: AppTheme.textSecondary),
+                  ),
+                  trailing: const Icon(Icons.open_in_new),
+                  onTap: () => openPrivacyPolicy(context),
+                ),
+              ],
             ),
           ),
         ],

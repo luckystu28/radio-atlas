@@ -167,16 +167,19 @@ void main() {
     expect(find.textContaining('USGS'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.layers));
     await tester.pumpAndSettle();
-    // The text inside the menu item does not itself receive hit tests.
-    await tester.tap(
-      find.ancestor(
-        of: find.text('Satellite'),
-        matching: find.byWidgetPredicate((w) => w is CheckedPopupMenuItem),
-      ),
+    for (final removed in ['Street', 'Dark', 'Satellite']) {
+      expect(find.text(removed), findsNothing);
+    }
+    final topoItem = find.ancestor(
+      of: find.text('Topo'),
+      matching: find.byWidgetPredicate((w) => w is CheckedPopupMenuItem),
     );
+    expect(topoItem, findsOneWidget);
+    // The text inside the menu item does not itself receive hit tests.
+    await tester.tap(topoItem);
     await tester.pumpAndSettle();
-    expect(controller.mapStyle.name, 'satellite');
-    expect(find.textContaining('Maxar'), findsOneWidget);
+    expect(controller.mapStyle.name, 'topo');
+    expect(find.textContaining('USGS The National Map'), findsOneWidget);
 
     await tester.tap(find.text('Offline'));
     await tester.pump(const Duration(milliseconds: 100));

@@ -24,6 +24,7 @@ import 'package:radio_atlas/data/catalog/state_pack_downloader.dart';
 import 'package:radio_atlas/data/db/app_database.dart';
 import 'package:radio_atlas/features/detail/frequency_detail_sheet.dart';
 import 'package:radio_atlas/features/explore/explore_page.dart';
+import 'package:radio_atlas/features/legal/terms.dart';
 import 'package:radio_atlas/features/settings/settings_page.dart';
 
 import 'helpers/test_assets.dart';
@@ -318,5 +319,71 @@ void main() {
     );
     await settle(tester);
     await snap(tester, '09_settings_auto_updates');
+  });
+
+  testWidgets('before you start notice', (tester) async {
+    Terms.debugBypassInTests = false;
+    addTearDown(() => Terms.debugBypassInTests = true);
+    phone(tester);
+    final c = await freshController(NetworkStatus.wifiUnmetered);
+    await pumpApp(tester, c);
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await settle(tester);
+    expect(find.text('Before you start'), findsOneWidget);
+    await snap(tester, '11_before_you_start');
+  });
+
+  testWidgets('settings about terms and map layer picker', (tester) async {
+    phone(tester);
+    final root = Directory.systemTemp.createTempSync('ra_legal_shots_');
+    final db = AppDatabase.memory();
+    addTearDown(() {
+      db.close();
+      root.deleteSync(recursive: true);
+    });
+    final services = await realServices(db, root, states: const ['DE']);
+    final c = AppController(services);
+    await c.init();
+    await pumpApp(tester, c);
+
+    await tester.tap(find.text('Settings').last);
+    await settle(tester);
+    final settingsScroll = find
+        .descendant(
+          of: find.byType(SettingsPage),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    final terms = find.byKey(const ValueKey('settings-terms'));
+    await tester.scrollUntilVisible(terms, 400, scrollable: settingsScroll);
+    await settle(tester);
+    final position = tester.state<ScrollableState>(settingsScroll).position;
+    position.jumpTo(position.maxScrollExtent);
+    await settle(tester);
+    expect(terms.hitTestable(), findsOneWidget);
+    await snap(tester, '12_settings_about');
+
+    await tester.tap(terms);
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await settle(tester);
+    expect(find.byType(TermsPage), findsOneWidget);
+    expect(
+      find.textContaining('1. Who we are.', findRichText: true),
+      findsOneWidget,
+    );
+    await snap(tester, '13_settings_about_terms');
+
+    Navigator.of(tester.element(find.byType(TermsPage))).pop();
+    await settle(tester);
+    await tester.tap(find.text('Map').last);
+    await settle(tester);
+    await tester.tap(find.byTooltip('Map style'));
+    await settle(tester);
+    expect(find.text('Topo'), findsOneWidget);
+    await snap(tester, '14_map_layer_picker');
   });
 }

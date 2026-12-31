@@ -27,7 +27,7 @@ Radio Atlas helps scanner listeners, amateur radio operators, and SDR users find
 ## Features
 
 - **Search by state and county**: search by agency, callsign, city, or frequency, filter by service, and save favorites. The SQLite catalog uses WAL mode, composite indexes, FTS5 search, an R-tree, and pagination to handle large datasets.
-- **Map and estimated range**: see clustered transmitters and estimated coverage rings based on your GPS location or a dropped pin. Choose USGS Topo or Esri Street, Dark, and Satellite maps.
+- **Map and estimated range**: see clustered transmitters and estimated coverage rings based on your GPS location or a dropped pin. Uses the public-domain USGS Topo map.
 - **Offline packs**: save a county, a whole state, or your own imported pack. Pause, resume, and delete packs, cache map tiles, and monitor storage usage.
 - **Strict Offline Mode**: block all outbound HTTP requests, including map tiles.
 - **Imports and exports**: import CSV, JSON, CHIRP CSV, and SQLite packs. Generate programming files for handheld radios, scanners, and SDR software.

@@ -1,6 +1,8 @@
 package com.radioatlas.radio_atlas
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import io.flutter.embedding.android.FlutterActivity
@@ -10,6 +12,23 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.radioatlas.radio_atlas/external_links"
+        ).setMethodCallHandler { call, result ->
+            val url = call.argument<String>("url")
+            if (call.method == "openUrl" &&
+                url == "https://appversed.com/radio-atlas/privacy.html") {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                    result.success(true)
+                } catch (e: Exception) {
+                    result.success(false)
+                }
+            } else {
+                result.notImplemented()
+            }
+        }
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "com.radioatlas.radio_atlas/connectivity"

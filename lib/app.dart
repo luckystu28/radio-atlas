@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import 'app_controller.dart';
 import 'core/theme/app_theme.dart';
+import 'features/legal/terms.dart';
 import 'features/setup/first_launch_setup_page.dart';
 import 'features/shell/home_shell.dart';
 
@@ -68,9 +69,11 @@ class _RadioAtlasAppState extends State<RadioAtlasApp>
       theme: AppTheme.build(palette),
       builder: (context, child) =>
           ThemePaletteScope(palette: palette, child: child!),
-      home: controller.services.needsFirstLaunchSetup
-          ? const FirstLaunchSetupPage()
-          : const HomeShell(),
+      home: TermsGate(
+        child: controller.services.needsFirstLaunchSetup
+            ? const FirstLaunchSetupPage()
+            : const HomeShell(),
+      ),
     );
   }
 }

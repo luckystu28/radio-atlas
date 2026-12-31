@@ -17,12 +17,12 @@ void main() {
   tearDown(() => dir.deleteSync(recursive: true));
 
   test('styles use working hosts, never OpenStreetMap or CARTO', () {
-    expect(MapStyle.values.map((s) => s.label), ['Topo', 'Street', 'Dark', 'Satellite']);
+    expect(MapStyle.values.map((s) => s.label), ['Topo']);
     for (final style in MapStyle.values) {
       final uri = style.tileUri(8, 73, 96);
       expect(uri.scheme, 'https');
       expect(uri.path, endsWith('/tile/8/96/73'), reason: 'ArcGIS order is z/y/x');
-      expect(['basemap.nationalmap.gov', 'server.arcgisonline.com'], contains(uri.host));
+      expect(['basemap.nationalmap.gov'], contains(uri.host));
     }
     expect(MapStyle.values.where((s) => s.downloadable), [MapStyle.topo]);
   });
@@ -46,8 +46,6 @@ void main() {
 
     gate.strictOffline = true;
     expect(await cache.getTile(8, 73, 96), _jpeg);
-    // A style that was never viewed falls back to the saved map.
-    expect(await cache.getTile(8, 73, 96, style: MapStyle.dark), _jpeg);
     expect(await cache.getTile(8, 1, 1), isNull);
     expect(requests.length, 1);
   });

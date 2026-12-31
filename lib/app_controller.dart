@@ -12,6 +12,7 @@ import 'core/theme/app_theme.dart';
 import 'core/rf/propagation.dart';
 import 'core/rf/receiver_profile.dart';
 import 'data/importers/csv_importer.dart';
+import 'features/legal/terms.dart';
 import 'data/importers/json_importer.dart';
 import 'data/importers/sqlite_importer.dart';
 import 'data/catalog/bundled_catalog.dart';
@@ -98,7 +99,11 @@ class AppController extends ChangeNotifier {
     try {
       prefs = await SharedPreferences.getInstance();
       strictOffline = prefs.getBool('strict_offline') ?? false;
-      mapStyle = MapStyle.byName(prefs.getString('map_style'));
+      final savedMapStyle = prefs.getString('map_style');
+      mapStyle = MapStyle.byName(savedMapStyle);
+      if (savedMapStyle != null && savedMapStyle != mapStyle.name) {
+        await prefs.setString('map_style', mapStyle.name);
+      }
       themeId = prefs.getString('theme_id') ?? AtlasThemeSpec.sunset.id;
       brightnessPreference = BrightnessPreference.byName(
         prefs.getString('brightness_pref'),
@@ -109,6 +114,7 @@ class AppController extends ChangeNotifier {
       );
       deferredStates = (prefs.getStringList(deferredStatesKey) ?? const [])
           .map((s) => s.toUpperCase())
+          .where(isValidStateCode)
           .toSet();
       deferredCatalogUpdate = prefs.getBool(deferredUpdateKey) ?? false;
     } catch (_) {
@@ -141,8 +147,16 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> _runDeferredWifiWorkAndUpdate() async {
+    if (!await Terms.isAccepted()) return;
     await processDeferredWifiDownloads();
     await checkCatalogUpdate();
+  }
+
+  /// Starts the normal background update checks once the user has agreed.
+  Future<void> onTermsAccepted() async {
+    if (!services.needsFirstLaunchSetup) {
+      await _runDeferredWifiWorkAndUpdate();
+    }
   }
 
   void _restoreLastView(SharedPreferences prefs) {
@@ -682,7 +696,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> deferStatesToWifi(Iterable<String> codes) async {
-    deferredStates = {...deferredStates, ...codes.map((c) => c.toUpperCase())};
+    deferredStates = {...deferredStates, ...codes.map(normalizeStateCode)};
     notifyListeners();
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -714,6 +728,7 @@ class AppController extends ChangeNotifier {
   /// Runs any downloads previously deferred to Wi-Fi once on unmetered Wi-Fi.
   Future<void> processDeferredWifiDownloads() async {
     if (strictOffline) return;
+    if (!await Terms.isAccepted()) return;
     if (deferredStates.isEmpty && !deferredCatalogUpdate) return;
     final status = await services.connectivityProbe.check();
     if (!status.isOnline || status.isMobileOrMetered) return;
@@ -757,7 +772,7 @@ class AppController extends ChangeNotifier {
   }) async {
     final normalized =
         stateCodes
-            .map((c) => c.toUpperCase())
+            .map(normalizeStateCode)
             .where((c) => c != nationwideState)
             .toSet()
             .toList()
