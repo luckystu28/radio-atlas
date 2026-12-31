@@ -114,7 +114,7 @@ void main() {
     await settle(tester);
     expect(find.byType(TermsPage), findsOneWidget);
     expect(
-      find.textContaining('17. App stores.', findRichText: true),
+      find.textContaining('16. App stores.', findRichText: true),
       findsOneWidget,
     );
     Navigator.of(tester.element(find.byType(TermsPage))).pop();
@@ -255,7 +255,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.textContaining('17. App stores.', findRichText: true),
+      find.textContaining('16. App stores.', findRichText: true),
       findsOneWidget,
     );
     await tester.pumpWidget(const SizedBox());

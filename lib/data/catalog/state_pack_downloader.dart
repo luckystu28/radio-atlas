@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 import 'package:path/path.dart' as p;
 
+import '../../core/network/app_user_agent.dart';
 import '../../core/network/network_gate.dart';
 import 'bundled_catalog.dart';
 import 'catalog_update_service.dart';
@@ -394,11 +395,14 @@ class StatePackDownloader {
     var current = Uri.parse(startUrl);
     for (var hop = 0; hop <= 5; hop++) {
       networkGate.ensureOnline('catalog download');
+      final agent = await AppUserAgent.get();
+      if (networkGate.strictOffline) networkGate.ensureOnline('catalog download');
       final abort = Completer<void>();
       final req =
           http.AbortableRequest(method, current, abortTrigger: abort.future)
             ..followRedirects = false
-            ..headers.addAll(headers);
+            ..headers.addAll(headers)
+            ..headers['User-Agent'] = agent;
       final http.StreamedResponse streamed;
       try {
         streamed = await client.send(req).timeout(connectTimeout);
@@ -829,24 +833,71 @@ class StatePackDownloader {
       );
 
       final wantedFiles = {for (final c in codes) '$c.bin': c};
-      final archive = ZipDecoder().decodeBytes(zipDest.readAsBytesSync());
       final out = <String, File>{};
-      for (final file in archive) {
-        if (!file.isFile) continue;
-        final safe = CatalogUpdateService.safeRelativePath(file.name);
-        final base = p.posix.basename(safe);
-        final code = wantedFiles[base];
-        if (code == null) continue;
-        final dest = cachedStateFile(code);
-        _writeCachedVersion(code, '');
-        await dest.writeAsBytes(file.content as List<int>, flush: true);
-        _writeCachedVersion(code, resolved.version);
-        out[code] = dest;
-      }
-      if (zipDest.existsSync()) zipDest.deleteSync();
-      for (final code in codes) {
-        if (!out.containsKey(code)) {
-          throw CatalogDownloadException('Catalog pack missing $code.bin');
+      Directory? extractDir;
+      try {
+        stagingDir.createSync(recursive: true);
+        extractDir = stagingDir.createTempSync('extract-');
+        final archive = ZipDecoder().decodeBytes(
+          zipDest.readAsBytesSync(),
+          verify: true,
+        );
+        final staged = <String, File>{};
+        for (final file in archive) {
+          if (!file.isFile) continue;
+          final safe = CatalogUpdateService.safeRelativePath(file.name);
+          final base = p.posix.basename(safe);
+          final code = wantedFiles[base];
+          if (code == null) continue;
+          if (file.isSymbolicLink) {
+            throw CatalogIntegrityException(
+              'Catalog pack contains an invalid $code.bin',
+            );
+          }
+          final content = file.content;
+          if (content.length != file.size) {
+            throw CatalogIntegrityException(
+              'Catalog pack has an incomplete $code.bin',
+            );
+          }
+          final expected = sha256.convert(content).toString().toLowerCase();
+          final entrySha = resolved.states[code]?.sha256 ?? '';
+          if (entrySha.isNotEmpty && entrySha.toLowerCase() != expected) {
+            throw CatalogIntegrityException(
+              'SHA-256 mismatch for extracted $code.bin',
+            );
+          }
+          final part = File(p.join(extractDir.path, 'state-$code.bin.part'));
+          await part.writeAsBytes(content, flush: true);
+          if (part.lengthSync() != file.size ||
+              await _sha256File(part) != expected) {
+            throw CatalogIntegrityException(
+              'Extracted $code.bin failed verification',
+            );
+          }
+          staged[code] = part;
+        }
+        for (final code in codes) {
+          if (!staged.containsKey(code)) {
+            throw CatalogDownloadException('Catalog pack missing $code.bin');
+          }
+        }
+        // Promote only after every requested state has been extracted and
+        // verified. Each rename replaces one cached file atomically.
+        for (final code in codes) {
+          final dest = cachedStateFile(code);
+          _writeCachedVersion(code, '');
+          out[code] = _promotePart(staged[code]!, dest);
+          _writeCachedVersion(code, resolved.version);
+        }
+      } finally {
+        try {
+          if (extractDir != null && extractDir.existsSync()) {
+            extractDir.deleteSync(recursive: true);
+          }
+          if (zipDest.existsSync()) zipDest.deleteSync();
+        } on FileSystemException {
+          // Leftover staging files do not affect the installed cache.
         }
       }
       return out;

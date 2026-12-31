@@ -18,7 +18,21 @@ class MainActivity : FlutterActivity() {
         ).setMethodCallHandler { call, result ->
             val url = call.argument<String>("url")
             if (call.method == "openUrl" &&
-                url == "https://appversed.com/radio-atlas/privacy.html") {
+                url != null && url in setOf(
+                    "https://www.fcc.gov/uls",
+                    "https://transition.fcc.gov/fcc-bin/fmq",
+                    "https://transition.fcc.gov/fcc-bin/amq",
+                    "https://www.weather.gov/nwr/",
+                    "https://ourairports.com/data/",
+                    "https://hearham.com/repeaters",
+                    "https://www.ecfr.gov/current/title-47/chapter-I/subchapter-D/part-95",
+                    "https://www.cisa.gov/",
+                    "https://www.navcen.uscg.gov/us-vhf-channel-information",
+                    "https://www.census.gov/",
+                    "https://www.usgs.gov/",
+                    "https://appversed.com/radio-atlas/privacy.html",
+                    "https://github.com/luckystu28/radio-atlas",
+                )) {
                 try {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                     result.success(true)

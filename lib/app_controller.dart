@@ -325,6 +325,7 @@ class AppController extends ChangeNotifier {
     _countyCounts = null;
     notifyListeners();
     try {
+      services.saveFavoritesBackup();
       final result = services.db.query(
         _exploreQuery.copyWith(
           origin: observer,
@@ -779,7 +780,7 @@ class AppController extends ChangeNotifier {
           ..sort();
 
     if (normalized.isEmpty) {
-      await CatalogSeeder.seedSelectedStates(
+      await CatalogSeeder.seedSelectedStatesInBackground(
         services.db,
         services.index,
         const [],
@@ -795,7 +796,7 @@ class AppController extends ChangeNotifier {
         index: services.index,
         onProgress: onDownloadProgress,
       );
-      await CatalogSeeder.seedSelectedStates(
+      await CatalogSeeder.seedSelectedStatesInBackground(
         services.db,
         services.index,
         normalized,
@@ -1024,6 +1025,7 @@ class AppController extends ChangeNotifier {
     lastCatalogUpdate = result;
     catalogUpdateBusy = false;
     if (result.didUpdate) {
+      services.restoreUpdatedIndex();
       loadedStates = services.db.loadedStates().toSet();
       packs = services.packManager.catalog();
       storage = services.packManager.storageBreakdown();

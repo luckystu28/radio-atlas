@@ -1,6 +1,6 @@
 # Data sources
 
-Radio Atlas 1.3.0 bundles catalog version **2026.12.29** in `assets/catalog/`, containing 947,536 frequency records. The data is filtered, normalized, assigned to counties, and compressed by [tools/catalog/build_catalog.py](tools/catalog/build_catalog.py). None of these organizations endorses Radio Atlas.
+Radio Atlas 1.4.2 bundles the index and nationwide channels (255 records) from catalog version **2026.12.29** as `assets/catalog/catalog.json` and `assets/catalog/US.bin`. State data is downloaded on demand when you choose a state. The data is filtered, normalized, assigned to counties, and compressed by [tools/catalog/build_catalog.py](tools/catalog/build_catalog.py). None of these organizations endorses Radio Atlas.
 
 Works of the US federal government are generally in the public domain in the United States (17 U.S.C. § 105). See the linked terms of each agency below.
 
@@ -18,14 +18,14 @@ Works of the US federal government are generally in the public domain in the Uni
 
 - **FCC Part 95 and other standard allocations**: [47 CFR Part 95](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-D/part-95) provides FRS, GMRS, MURS, and CB channels. Standard NOAA Weather Radio and aviation channels are also included. Federal regulations are public domain; see [FCC Open Data Plan](https://www.fcc.gov/sites/default/files/FCC-Open-Data-Plan-071425-cgb.pdf); [USA.gov government copyright](https://www.usa.gov/government-copyright).
 - **National Interoperability Field Operations Guide (NIFOG) 1.6.1A**: US Department of Homeland Security / CISA interoperability channels. [DHS field operations guides](https://www.dhs.gov/publication/fog-documents); [USA.gov government copyright](https://www.usa.gov/government-copyright).
-- **US Coast Guard marine VHF channels**: channel numbers and frequencies from the US Coast Guard, read from the table published by [MarineWaypoints.com](https://www.marinewaypoints.com/). Official reference: [US Coast Guard Navigation Center](https://www.navcen.uscg.gov/). See [USA.gov government copyright](https://www.usa.gov/government-copyright).
+- **US Coast Guard marine VHF channels**: channel numbers and frequencies from the [US Coast Guard Navigation Center (NAVCEN), U.S. VHF Channel Information](https://www.navcen.uscg.gov/us-vhf-channel-information). See [USA.gov government copyright](https://www.usa.gov/government-copyright).
 
 ## Maps
 
 Map tiles are loaded while the app is in use or cached on the user's device. They are not included in this repository's catalog.
 
 - **USGS Topo**: [USGS National Map](https://www.usgs.gov/programs/national-geospatial-program/national-map), the default map and the source used for offline pack downloads. [USGS copyrights and credits](https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits).
-USGS Topo is the only map layer included in Radio Atlas. [USGS Imagery](https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer) was not included because, as of December 30, 2026, its service description states that its 10-meter Alaska SPOT imagery is not available for direct download due to license restrictions.
+- **Map coverage**: USGS Topo is the only map layer included in Radio Atlas. [USGS Imagery](https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer) was not included because, as of December 30, 2026, its service description states that its 10-meter Alaska SPOT imagery is not available for direct download due to license restrictions.
 
 ## Fonts
 

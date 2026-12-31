@@ -356,16 +356,41 @@ void main() {
           matching: find.byType(Scrollable),
         )
         .first;
+    Future<void> showAtTop(Finder target, double top) async {
+      ScrollPosition current() =>
+          tester.state<ScrollableState>(settingsScroll).position;
+      var guard = 0;
+      while (target.evaluate().isEmpty && guard++ < 200) {
+        final position = current();
+        position.jumpTo(
+          (position.pixels + 200).clamp(0.0, position.maxScrollExtent),
+        );
+        await settle(tester, 2);
+      }
+      expect(target, findsOneWidget);
+      final position = current();
+      position.jumpTo(
+        (position.pixels + tester.getTopLeft(target).dy - top).clamp(
+          0.0,
+          position.maxScrollExtent,
+        ),
+      );
+      await settle(tester);
+    }
+
+    await showAtTop(find.text('FCC licence database (ULS)'), 150);
+    await snap(tester, '16_settings_data_sources');
+    await showAtTop(find.text('CISA'), 110);
+    await snap(tester, '17_settings_data_sources_continued');
+
     final terms = find.byKey(const ValueKey('settings-terms'));
-    await tester.scrollUntilVisible(terms, 400, scrollable: settingsScroll);
-    await settle(tester);
-    final position = tester.state<ScrollableState>(settingsScroll).position;
-    position.jumpTo(position.maxScrollExtent);
-    await settle(tester);
-    expect(terms.hitTestable(), findsOneWidget);
+    await showAtTop(find.byKey(const ValueKey('settings-app-version')), 150);
     expect(find.text('Version 1.4.2'), findsOneWidget);
     await snap(tester, '12_settings_about');
 
+    await tester.ensureVisible(terms);
+    await settle(tester);
+    expect(terms.hitTestable(), findsOneWidget);
     await tester.tap(terms);
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 100)),

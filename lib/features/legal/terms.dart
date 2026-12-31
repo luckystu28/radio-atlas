@@ -219,12 +219,21 @@ void openTerms(BuildContext context) {
       .push(MaterialPageRoute<void>(builder: (_) => const TermsPage()));
 }
 
-Future<void> openPrivacyPolicy(BuildContext context) async {
+const sourceCodeUrl = 'https://github.com/luckystu28/radio-atlas';
+
+Future<void> openPrivacyPolicy(BuildContext context) =>
+    openExternalLink(context, title: 'Privacy Policy', url: Terms.privacyUrl);
+
+Future<void> openExternalLink(
+  BuildContext context, {
+  required String title,
+  required String url,
+}) async {
   final controller = context.read<AppController>();
   if (!controller.strictOffline) {
     try {
       final opened = await Terms.externalLinks.invokeMethod<bool>('openUrl', {
-        'url': Terms.privacyUrl,
+        'url': url,
       });
       if (opened == true) return;
     } catch (_) {
@@ -235,12 +244,11 @@ Future<void> openPrivacyPolicy(BuildContext context) async {
   await showDialog<void>(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text('Privacy Policy'),
-      content: const SelectableText(Terms.privacyUrl),
+      title: Text(title),
+      content: SelectableText(url),
       actions: [
         TextButton(
-          onPressed: () =>
-              Clipboard.setData(const ClipboardData(text: Terms.privacyUrl)),
+          onPressed: () => Clipboard.setData(ClipboardData(text: url)),
           child: const Text('Copy link'),
         ),
         TextButton(

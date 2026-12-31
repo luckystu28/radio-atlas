@@ -10,6 +10,7 @@ import 'data/catalog/bundled_catalog.dart';
 import 'data/catalog/catalog_seeder.dart';
 import 'data/catalog/state_pack_downloader.dart';
 import 'data/db/app_database.dart';
+import 'data/db/favorites_backup.dart';
 import 'data/models/pack_info.dart';
 import 'data/packs/pack_manager.dart';
 import 'data/packs/tile_cache.dart';
@@ -29,11 +30,17 @@ class AppServices {
   });
 
   AppDatabase db;
+  File? _favoritesFile;
+
+  void saveFavoritesBackup() {
+    final file = _favoritesFile;
+    if (file != null) FavoritesBackup.save(db, file);
+  }
   final NetworkGate networkGate;
   final PackManager packManager;
   final TileCache tileCache;
   final Directory rootDir;
-  final CatalogIndex index;
+  CatalogIndex index;
   final ConnectivityProbe connectivityProbe;
   final StatePackDownloader downloader;
   final StateBytesLoader loadState;
@@ -55,6 +62,11 @@ class AppServices {
     packManager.replaceDatabase(next);
   }
 
+  void restoreUpdatedIndex() {
+    index = CatalogSeeder.currentIndex(db, index);
+    packManager.index = index;
+  }
+
   static Future<Uint8List> _bundledNationwide() async =>
       (await rootBundle.load('assets/catalog/US.bin')).buffer.asUint8List();
 
@@ -69,7 +81,8 @@ class AppServices {
     final indexJson = await rootBundle.loadString(
       'assets/catalog/catalog.json',
     );
-    final index = CatalogIndex.parse(indexJson);
+    final bundledIndex = CatalogIndex.parse(indexJson);
+    var index = bundledIndex;
 
     final gate = NetworkGate();
     final downloader = StatePackDownloader(rootDir: root, networkGate: gate);
@@ -83,12 +96,34 @@ class AppServices {
       return downloaded[upper]!.readAsBytes();
     }
 
+    final dbExisted = File(path).existsSync();
     final db = AppDatabase.openFile(path);
+    index = CatalogSeeder.currentIndex(db, bundledIndex);
     final storedVersion = db.getMeta(CatalogSeeder.versionKey);
     if (storedVersion != null && db.frequencyCount() > 0) {
       // Existing / upgraded install: keep current data, record loaded states,
       // and skip the first-launch picker.
       db.loadedStates();
+      const correctedDescriptions = {
+        'Marine 1005': [
+          'Port Operations or VTS in the Houston, New Orleans and Seatt',
+          'Port Operations or VTS in the Houston, New Orleans and Seattle areas',
+        ],
+        'Marine 1022': [
+          'Coast Guard Liaison and Maritime Safety Information Broadcas',
+          'Coast Guard Liaison and Maritime Safety Information Broadcasts',
+        ],
+      };
+      for (final entry in correctedDescriptions.entries) {
+        for (final column in ['licensee', 'notes']) {
+          db.raw.execute(
+            'UPDATE frequencies SET $column = ? WHERE state_code = '
+            "'US' AND source = 'National allocation' AND callsign = ? "
+            'AND $column = ?',
+            [entry.value[1], entry.key, entry.value[0]],
+          );
+        }
+      }
       if (db.getMeta(CatalogSeeder.setupCompleteKey) != '1') {
         db.setMeta(CatalogSeeder.setupCompleteKey, '1');
       }
@@ -102,7 +137,9 @@ class AppServices {
       onProgress?.call(const SeedProgress(1, 'Ready'));
     }
 
-    return fromParts(
+    final favoritesFile = File(p.join(docs.path, FavoritesBackup.fileName));
+    final backupReady = FavoritesBackup.initialize(db, favoritesFile, freshDb: !dbExisted);
+    final services = await fromParts(
       db: db,
       root: root,
       index: index,
@@ -111,7 +148,12 @@ class AppServices {
       connectivityProbe: connectivityProbe,
       downloader: downloader,
     );
+    if (backupReady) {
+      services._favoritesFile = favoritesFile;
+    }
+    return services;
   }
+
 
   static Future<AppServices> fromParts({
     required AppDatabase db,

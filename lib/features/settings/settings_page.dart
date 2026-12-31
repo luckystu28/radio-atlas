@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -7,10 +6,12 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
 import '../../app_controller.dart';
-import '../../data/catalog/catalog_seeder.dart';
+import '../../core/font_licenses.dart';
 import '../../core/formatters.dart';
 import '../../core/network/connectivity_probe.dart';
 import '../../core/theme/app_theme.dart';
+import '../../data/catalog/catalog_seeder.dart';
+import '../../data/importers/text_encoding.dart';
 import '../../widgets/catalog_auto_update_choice.dart';
 import '../../widgets/metered_download_dialog.dart';
 import '../../widgets/ui_kit.dart';
@@ -117,15 +118,17 @@ class _SettingsPageState extends State<SettingsPage> {
             ? await File(path).readAsBytes()
             : await file.readAsBytes();
         inserted = await controller.importText(
-          utf8.decode(bytes),
+          decodeImportedText(bytes),
           filename: name,
         );
       }
+      if (!mounted) return;
       setState(() {
         _failed = false;
         _status = 'Imported $inserted records from $name';
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _failed = true;
         _status = 'Import failed: $e';
@@ -133,38 +136,70 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
-  static const _sources = [
+  static const _sources = <(IconData, String, String, List<String>)>[
     (
       Icons.badge_outlined,
       'FCC licence database (ULS)',
       'Public safety, business, aviation and marine stations',
+      ['https://www.fcc.gov/uls'],
     ),
     (
       Icons.radio_outlined,
       'FCC FM and AM queries',
       'Licensed broadcast stations, translators and low-power FM',
+      [
+        'https://transition.fcc.gov/fcc-bin/fmq',
+        'https://transition.fcc.gov/fcc-bin/amq',
+      ],
     ),
     (
       Icons.thunderstorm_outlined,
       'NOAA/NWS',
       'Weather Radio transmitters and the counties each one serves',
+      ['https://www.weather.gov/nwr/'],
     ),
     (
       Icons.flight_outlined,
       'OurAirports',
       'Airport, tower, ATIS and beacon frequencies (public domain)',
+      ['https://ourairports.com/data/'],
     ),
     (
       Icons.cell_tower_outlined,
       'HearHam.com',
       'Community-run list of ham repeaters and nodes',
+      ['https://hearham.com/repeaters'],
     ),
     (
       Icons.shield_outlined,
-      'FCC Part 95, CISA NIFOG, US Coast Guard',
-      'FRS, GMRS, MURS, CB, interoperability and marine channels',
+      'FCC Part 95',
+      'FRS, GMRS, MURS and CB channels',
+      ['https://www.ecfr.gov/current/title-47/chapter-I/subchapter-D/part-95'],
     ),
-    (Icons.map_outlined, 'US Census Bureau', 'States and counties'),
+    (
+      Icons.hub_outlined,
+      'CISA',
+      'Public safety interoperability channels from the National Interoperability Field Operations Guide (NIFOG)',
+      ['https://www.cisa.gov/'],
+    ),
+    (
+      Icons.sailing_outlined,
+      'US Coast Guard',
+      'US marine VHF channels from the US Coast Guard Navigation Center (NAVCEN)',
+      ['https://www.navcen.uscg.gov/us-vhf-channel-information'],
+    ),
+    (
+      Icons.map_outlined,
+      'US Census Bureau',
+      'States and counties',
+      ['https://www.census.gov/'],
+    ),
+    (
+      Icons.terrain_outlined,
+      'USGS',
+      'USGS The National Map topographic maps',
+      ['https://www.usgs.gov/'],
+    ),
   ];
 
   @override
@@ -415,12 +450,54 @@ class _SettingsPageState extends State<SettingsPage> {
                       _sources[i].$2,
                       style: const TextStyle(fontWeight: FontWeight.w500),
                     ),
-                    subtitle: Text(
-                      _sources[i].$3,
-                      style: TextStyle(color: AppTheme.textSecondary),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _sources[i].$3,
+                          style: TextStyle(color: AppTheme.textSecondary),
+                        ),
+                        for (final url in _sources[i].$4)
+                          Semantics(
+                            link: true,
+                            child: InkWell(
+                              onTap: () => openExternalLink(
+                                context,
+                                title: _sources[i].$2,
+                                url: url,
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 4,
+                                ),
+                                child: Text(
+                                  url,
+                                  style: TextStyle(
+                                    color: AppTheme.teal,
+                                    fontSize: 12.5,
+                                    decoration: TextDecoration.underline,
+                                    decorationColor: AppTheme.teal,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        const SizedBox(height: 4),
+                      ],
                     ),
                   ),
                 ],
+                const Divider(indent: 64),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                  child: Text(
+                    'Radio Atlas is an independent app and is not affiliated with, endorsed by, or representing any government agency or data provider.',
+                    style: TextStyle(
+                      color: AppTheme.textSecondary,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ),
                 const Divider(indent: 64),
                 ListTile(
                   leading: _IconBadge(
@@ -497,6 +574,15 @@ class _SettingsPageState extends State<SettingsPage> {
                                 fontSize: 12.5,
                               ),
                             ),
+                            const SizedBox(height: 6),
+                            Text(
+                              gplNotice,
+                              key: const ValueKey('settings-gpl-notice'),
+                              style: TextStyle(
+                                color: AppTheme.textSecondary,
+                                fontSize: 12.5,
+                              ),
+                            ),
                           ],
                         ),
                       ),
@@ -540,6 +626,55 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                   trailing: const Icon(Icons.open_in_new),
                   onTap: () => openPrivacyPolicy(context),
+                ),
+                const Divider(indent: 64),
+                ListTile(
+                  key: const ValueKey('settings-licenses'),
+                  leading: _IconBadge(
+                    icon: Icons.article_outlined,
+                    color: AppTheme.textSecondary,
+                    small: true,
+                  ),
+                  title: const Text('Open-source licenses'),
+                  subtitle: Text(
+                    'Radio Atlas is licensed under GPL-3.0',
+                    style: TextStyle(color: AppTheme.textSecondary),
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () async {
+                    registerFontLicenses();
+                    final info = await _packageInfo;
+                    if (!context.mounted) return;
+                    showLicensePage(
+                      context: context,
+                      applicationName: 'Radio Atlas',
+                      applicationVersion: info?.version,
+                      applicationIcon: const Padding(
+                        padding: EdgeInsets.all(8),
+                        child: AppLogo(size: 64),
+                      ),
+                    );
+                  },
+                ),
+                const Divider(indent: 64),
+                ListTile(
+                  key: const ValueKey('settings-source-code'),
+                  leading: _IconBadge(
+                    icon: Icons.code,
+                    color: AppTheme.textSecondary,
+                    small: true,
+                  ),
+                  title: const Text('Source code'),
+                  subtitle: Text(
+                    'github.com/luckystu28/radio-atlas',
+                    style: TextStyle(color: AppTheme.textSecondary),
+                  ),
+                  trailing: const Icon(Icons.open_in_new),
+                  onTap: () => openExternalLink(
+                    context,
+                    title: 'Source code',
+                    url: sourceCodeUrl,
+                  ),
                 ),
               ],
             ),

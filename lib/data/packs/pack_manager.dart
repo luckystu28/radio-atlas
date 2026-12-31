@@ -29,7 +29,7 @@ class PackManager {
   final Directory rootDir;
   final NetworkGate networkGate;
   final TileCache tileCache;
-  final CatalogIndex index;
+  CatalogIndex index;
   final StateBytesLoader loadState;
   final String? Function(String code)? cachedStateVersion;
 

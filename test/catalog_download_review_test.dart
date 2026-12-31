@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -514,6 +515,254 @@ void main() {
       );
       expect(service.connectTimeout, const Duration(seconds: 30));
       expect(service.timeout, const Duration(seconds: 30));
+    });
+  });
+
+  group('staging names and zip fallback', () {
+    test('rejects unsafe staging names and derives state-PA.bin', () async {
+      var requests = 0;
+      final bytes = [4, 5, 6];
+      final client = MockClient((request) async {
+        requests++;
+        return http.Response.bytes(bytes, 200);
+      });
+      addTearDown(client.close);
+      final dl = downloader(client: client);
+      final destination = dl.cachedStateFile('PA');
+      final unsafe = <String>[
+        'sub/state-PA.bin',
+        '../state-PA.bin',
+        '..',
+        '/tmp/state-PA.bin',
+        'state-PA.bin/../../evil',
+        r'sub\state-PA.bin',
+      ];
+      for (final name in unsafe) {
+        await expectLater(
+          dl.downloadFileResumable(
+            client: client,
+            url: packUrl,
+            expectedSha256: digest(bytes),
+            stagingFileName: name,
+            destination: destination,
+          ),
+          throwsA(isA<CatalogDownloadException>()),
+          reason: name,
+        );
+      }
+      expect(requests, 0);
+      expect(dl.cacheDir.listSync().map((f) => p.basename(f.path)).toSet(), {
+        'state-PA.bin',
+        'state-DE.bin',
+        'state-PA.version',
+        'state-DE.version',
+      });
+      expect(await dl.readCachedState('PA'), [9, 9, 'P'.codeUnitAt(0)]);
+
+      for (final name in unsafe) {
+        final files = await dl.downloadStates(
+          ['PA'],
+          manifest: CatalogManifest.fromJson({
+            'catalog_version': '2027.01.01',
+            'states': {
+              'PA': {
+                'file': name,
+                'url': 'https://github.com/luckystu28/radio-atlas/releases/download/catalog-latest/state-PA.bin',
+                'sha256': digest(bytes),
+                'size': bytes.length,
+              },
+            },
+          }),
+        );
+        expect(files['PA']!.path, destination.path);
+        expect(p.basename(files['PA']!.path), 'state-PA.bin');
+      }
+      final cached = dl.cacheDir
+          .listSync()
+          .map((f) => p.basename(f.path))
+          .toSet();
+      expect(cached, {
+        'state-PA.bin',
+        'state-PA.version',
+        'state-DE.bin',
+        'state-DE.version',
+      });
+      expect(await dl.readCachedState('PA'), bytes);
+      expect(await dl.readCachedState('DE'), [9, 9, 'D'.codeUnitAt(0)]);
+      expect(dl.stagingDir.listSync(), isEmpty);
+      expect(root.listSync().map((f) => p.basename(f.path)).toSet(), {
+        'catalog_cache',
+        'catalog_downloads',
+      });
+    });
+
+    List<int> zipOf(Map<String, List<int>> entries, {bool stored = false}) {
+      final archive = Archive();
+      for (final entry in entries.entries) {
+        final bytes = entry.value;
+        archive.addFile(
+          stored
+              ? ArchiveFile.noCompress(entry.key, bytes.length, bytes)
+              : ArchiveFile.bytes(entry.key, bytes),
+        );
+      }
+      return ZipEncoder().encodeBytes(archive);
+    }
+
+    Future<Map<String, File>> fetchZip(
+      StatePackDownloader dl,
+      List<int> zip, {
+      List<String> states = const ['PA', 'DE'],
+      Map<String, dynamic>? stateEntries,
+    }) => dl.downloadStates(
+      states,
+      manifest: CatalogManifest.fromJson({
+        ...manifest(zip),
+        'states': ?stateEntries,
+      }),
+    );
+
+    late StatePackDownloader zipDl;
+    List<int> response = [];
+    setUp(() {
+      final client = MockClient(
+        (request) async => http.Response.bytes(response, 200),
+      );
+      addTearDown(client.close);
+      zipDl = downloader(client: client);
+      zipDl.cacheDir.createSync(recursive: true);
+      for (final code in ['PA', 'DE']) {
+        zipDl.cachedStateFile(code).writeAsBytesSync([
+          9,
+          9,
+          code.codeUnitAt(0),
+        ]);
+        File(p.join(zipDl.cacheDir.path, 'state-$code.version'))
+            .writeAsStringSync('2026.12.29');
+      }
+    });
+
+    Map<String, List<int>> snapshot() => {
+      for (final f in zipDl.cacheDir.listSync().whereType<File>())
+        p.basename(f.path): f.readAsBytesSync(),
+    };
+
+    void expectCleanStaging() {
+      if (zipDl.stagingDir.existsSync()) {
+        expect(zipDl.stagingDir.listSync(), isEmpty);
+      }
+    }
+
+    test('zip fallback replaces cached states after verification', () async {
+      response = zipOf({
+        'PA.bin': [1, 2, 3],
+        'DE.bin': [4, 5, 6],
+      });
+      final files = await fetchZip(zipDl, response);
+      expect(files['PA']!.path, zipDl.cachedStateFile('PA').path);
+      expect(await zipDl.readCachedState('PA'), [1, 2, 3]);
+      expect(await zipDl.readCachedState('DE'), [4, 5, 6]);
+      expect(zipDl.cachedStateVersion('PA'), '2026.12.31');
+      expectCleanStaging();
+    });
+
+    test(
+      'incomplete or corrupt zip extraction preserves existing cache',
+      () async {
+        final before = snapshot();
+
+        final missing = zipOf({
+          'PA.bin': [1, 2, 3],
+        });
+        final unsafe = zipOf({
+          'PA.bin': [1, 2, 3],
+          '../DE.bin': [4, 5, 6],
+        });
+        final corrupt = List<int>.from(
+          zipOf({
+            'PA.bin': utf8.encode('original Pennsylvania data'),
+            'DE.bin': utf8.encode('original Delaware data'),
+          }, stored: true),
+        );
+        final needle = utf8.encode('original Delaware data');
+        var at = -1;
+        for (var i = 0; i <= corrupt.length - needle.length; i++) {
+          var same = true;
+          for (var j = 0; j < needle.length; j++) {
+            if (corrupt[i + j] != needle[j]) {
+              same = false;
+              break;
+            }
+          }
+          if (same) {
+            at = i;
+            break;
+          }
+        }
+        expect(at, greaterThanOrEqualTo(0));
+        corrupt[at] = corrupt[at] ^ 1;
+
+        for (final zip in [
+          missing,
+          unsafe,
+          corrupt,
+          [1, 2, 3, 4],
+        ]) {
+          response = zip;
+          await expectLater(fetchZip(zipDl, zip), throwsA(anything));
+          expect(snapshot(), before);
+          expectCleanStaging();
+        }
+      },
+    );
+
+    test('staging failure preserves existing cache', () async {
+      final before = snapshot();
+      response = zipOf({
+        'PA.bin': [1, 2, 3],
+        'DE.bin': [4, 5, 6],
+      });
+      // Fail the second state's integrity check after the first was staged.
+      final entries = {
+        'PA': {
+          'file': 'state-PA.bin',
+          'url': packUrl,
+          'sha256': digest([1, 2, 3]),
+          'size': 3,
+        },
+        'DE': {
+          'file': 'state-DE.bin',
+          'url': packUrl,
+          'sha256': digest([0, 0, 0]),
+          'size': 3,
+        },
+      };
+      // Remove DE to force legacy fallback, then check PA's extracted hash.
+      entries.remove('DE');
+      entries['PA'] = {
+        'file': 'state-PA.bin',
+        'url': packUrl,
+        'sha256': digest([0]),
+        'size': 3,
+      };
+      await expectLater(
+        fetchZip(zipDl, response, stateEntries: entries),
+        throwsA(isA<CatalogIntegrityException>()),
+      );
+      expect(snapshot(), before);
+      expectCleanStaging();
+
+      // An I/O failure while promoting must not overwrite that state's cache.
+      final de = zipDl.cachedStateFile('DE');
+      de.deleteSync();
+      Directory(de.path).createSync();
+      File(p.join(de.path, 'keep')).writeAsStringSync('keep');
+      await expectLater(
+        fetchZip(zipDl, response, states: ['DE']),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(File(p.join(de.path, 'keep')).readAsStringSync(), 'keep');
+      expectCleanStaging();
     });
   });
 }

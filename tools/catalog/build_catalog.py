@@ -6,6 +6,7 @@ nationwide allocation. Rows that can't be tied to a US county are dropped.
 """
 import argparse, csv, json, pickle, re, struct, sys, zipfile, zlib
 from collections import Counter, defaultdict
+from html.parser import HTMLParser
 from pathlib import Path
 
 import shapefile
@@ -362,6 +363,53 @@ def ham(data, C, stats):
     return list(out.values())
 
 
+class MarineTable(HTMLParser):
+    """Reads the U.S. VHF channel table published by USCG NAVCEN."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.rows = []
+        self.stack = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "table":
+            self.stack.append({"rows": [], "row": None, "cell": None})
+        elif not self.stack:
+            return
+        elif tag == "tr":
+            self.stack[-1]["row"] = []
+        elif tag in ("td", "th") and self.stack[-1]["row"] is not None:
+            self.stack[-1]["cell"] = []
+
+    def handle_data(self, data):
+        if self.stack and self.stack[-1]["cell"] is not None:
+            self.stack[-1]["cell"].append(data)
+
+    def handle_endtag(self, tag):
+        if not self.stack:
+            return
+        top = self.stack[-1]
+        if tag in ("td", "th") and top["cell"] is not None:
+            top["row"].append(" ".join("".join(top["cell"]).split()))
+            top["cell"] = None
+        elif tag == "tr" and top["row"] is not None:
+            top["rows"].append(top["row"])
+            top["row"] = None
+        elif tag == "table":
+            table = self.stack.pop()["rows"]
+            headers = [h.lower() for row in table[:1] for h in row]
+            if "ship transmit mhz" in headers and "ship receive mhz" in headers:
+                for row in table[1:]:
+                    if len(row) != 5:
+                        raise ValueError("Unexpected marine VHF table row")
+                    channel, _, tx, rx, use = row
+                    if not re.fullmatch(r"AIS [12]|[0-9]{2,4}", channel):
+                        raise ValueError("Unexpected marine VHF channel: " + channel)
+                    if not re.fullmatch(r"--|[0-9]{3}[.][0-9]{3}", tx) or not re.fullmatch(r"[0-9]{3}[.][0-9]{3}", rx):
+                        raise ValueError("Unexpected marine VHF frequency for " + channel)
+                    self.rows.append((channel, tx, rx, use))
+
+
 def national(data):
     out = []
     def add(mhz, svc, mode, name, note, inp=None, tone=""):
@@ -388,11 +436,21 @@ def national(data):
     for i, f in enumerate([162.55, 162.4, 162.475, 162.425, 162.45, 162.5, 162.525], 1): add(f, "NOAA Weather", "NFM", f"WX{i}", "NOAA Weather Radio channel")
     for f, n, d in [(121.5, "GUARD VHF", "Civil aviation emergency"), (243.0, "GUARD UHF", "Military aviation emergency"), (122.9, "MULTICOM", "Airfields without a tower or UNICOM"),
                     (122.75, "AIR-AIR", "Fixed-wing air-to-air"), (123.025, "HELO AIR", "Helicopter air-to-air"), (123.1, "SAR", "Search and rescue")]: add(f, "Aviation", "AM", n, d)
-    t = re.sub(r"<[^>]*>", " ", (data / "marine.html").read_text("latin-1")); t = re.sub(r"\s+", " ", t.replace("&amp;", "&").replace("&gt;", ">"))
-    t = t[t.index("Ship Receive MHz"):t.index("Data from the U.S. Coast Guard")]
-    for m in re.finditer(r"\b(AIS [12]|\d{2,4}) (?:AIS [12]|\d{2}A?) (--|\d{3}\.\d{3}) (\d{3}\.\d{3}) (.*?)(?= (?:AIS [12]|\d{2,4}) (?:AIS [12]|\d{2}A?) (?:--|\d{3}\.\d{3}) \d{3}\.|$)", t):
-        tx = None if m[2] == "--" or m[2] == m[3] else float(m[2])
-        add(float(m[3]), "Marine", "FM", m[1] if m[1][0] == "A" else f"Marine {m[1]}", m[4].replace("U.S.", "US").split(". ")[0].strip(" ."), tx)
+    marine, parser = data / "marine.html", MarineTable()
+    parser.feed(marine.read_text("latin-1"))
+    parser.close()
+    if not parser.rows:
+        raise ValueError("No marine VHF channels found in marine.html")
+    for channel, tx_text, rx_text, use in parser.rows:
+        tx = None if tx_text == "--" or tx_text == rx_text else float(tx_text)
+        description = use.replace("U.S.", "US").split(". ")[0].strip(" .")
+        add(float(rx_text), "Marine", "FM", channel if channel[0] == "A" else f"Marine {channel}", description, tx)
+        if len(description) > 60:
+            full = clean(description, 90)
+            r = list(out[-1])
+            r[2] = full
+            r[14] = full
+            out[-1] = tuple(r)
     return out
 
 

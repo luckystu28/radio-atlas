@@ -1,3 +1,4 @@
+import 'dart:ffi';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -37,12 +38,17 @@ class AppDatabase {
     return app;
   }
 
+  static int mmapSizeForPointerSize(int pointerSize) =>
+      pointerSize == 4 ? 32 * 1024 * 1024 : 256 * 1024 * 1024;
+
   void _configure() {
     _db.execute('PRAGMA journal_mode=WAL;');
     _db.execute('PRAGMA synchronous=NORMAL;');
     _db.execute('PRAGMA temp_store=MEMORY;');
     _db.execute('PRAGMA cache_size=-32000;');
-    _db.execute('PRAGMA mmap_size=268435456;');
+    // Limit memory mapping on 32-bit ABIs, which have a smaller address space.
+    final mmapSize = mmapSizeForPointerSize(sizeOf<IntPtr>());
+    _db.execute('PRAGMA mmap_size=$mmapSize;');
     _db.execute('PRAGMA foreign_keys=ON;');
     _db.execute('PRAGMA busy_timeout=5000;');
   }
@@ -832,6 +838,32 @@ class AppDatabase {
       [stateCode.toUpperCase()],
     );
     return _db.updatedRows;
+  }
+
+  /// Replaces nationwide catalog rows and saves the updated index together.
+  void saveUpdatedCatalogIndex(
+    String indexJson, {
+    List<FrequencyRecord>? nationwide,
+  }) {
+    final stmt = _db.prepare(_insertSql);
+    try {
+      _db.execute('BEGIN IMMEDIATE');
+      try {
+        if (nationwide != null) {
+          deleteStateCatalogRows('US', preserveFavorites: false);
+          for (final r in nationwide) {
+            stmt.execute(_values(r));
+          }
+        }
+        setMeta('catalog_updated_index', indexJson);
+        _db.execute('COMMIT');
+      } catch (_) {
+        _db.execute('ROLLBACK');
+        rethrow;
+      }
+    } finally {
+      stmt.close();
+    }
   }
 
   /// Channels per county for the map bubbles, using the active filter.

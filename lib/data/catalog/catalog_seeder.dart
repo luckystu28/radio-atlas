@@ -3,6 +3,7 @@ import 'dart:isolate';
 
 import '../db/app_database.dart';
 import 'bundled_catalog.dart';
+import 'catalog_background.dart';
 
 class SeedProgress {
   const SeedProgress(this.fraction, this.message);
@@ -13,6 +14,22 @@ class SeedProgress {
 /// Loads the bundled catalog into SQLite once per catalog version.
 class CatalogSeeder {
   static const versionKey = 'catalog_version';
+  static const updatedIndexKey = 'catalog_updated_index';
+
+  /// The index saved by the last downloaded update, if newer than [bundled].
+  static CatalogIndex currentIndex(AppDatabase db, CatalogIndex bundled) {
+    final saved = db.getMeta(updatedIndexKey);
+    if (saved == null) return bundled;
+    try {
+      final parsed = CatalogIndex.parse(saved);
+      if (_compareVersions(parsed.version, bundled.version) > 0) {
+        return parsed;
+      }
+    } catch (_) {
+      // Fall back to the bundled index if the saved one cannot be read.
+    }
+    return bundled;
+  }
 
   static String stateVersionKey(String code) =>
       'state_version_${code.trim().toUpperCase()}';
@@ -48,7 +65,15 @@ class CatalogSeeder {
         .where((c) => c != nationwideState)
         .toList();
     if (loaded.isEmpty) {
-      return CatalogDataDate(newest: bundledVersion, oldest: bundledVersion);
+      final stored = db.getMeta(versionKey);
+      final version =
+          db.getMeta(updatedIndexKey) != null &&
+              stored != null &&
+              stored.isNotEmpty &&
+              _compareVersions(stored, bundledVersion) > 0
+          ? stored
+          : bundledVersion;
+      return CatalogDataDate(newest: version, oldest: version);
     }
     final versions = <String>[];
     for (final code in loaded) {
@@ -65,10 +90,11 @@ class CatalogSeeder {
 
   static int _compareVersions(String a, String b) {
     if (a == b) return 0;
-    List<int> parts(String v) => RegExp('[0-9]+')
-        .allMatches(v)
-        .map((m) => int.tryParse(m.group(0)!) ?? 0)
-        .toList();
+    List<int> parts(String v) =>
+        RegExp('[0-9]+')
+            .allMatches(v)
+            .map((m) => int.tryParse(m.group(0)!) ?? 0)
+            .toList();
     final x = parts(a);
     final y = parts(b);
     final n = x.length > y.length ? x.length : y.length;
@@ -164,6 +190,36 @@ class CatalogSeeder {
       inserted += db.insertFrequencies(rows.cast());
     }
     return inserted;
+  }
+
+  /// Installs selected states in a background isolate when [db] is file-backed.
+  static Future<int> seedSelectedStatesInBackground(
+    AppDatabase db,
+    CatalogIndex index,
+    List<String> stateCodes,
+    StateBytesLoader loadState, {
+    String? versionOverride,
+    void Function(SeedProgress progress)? onProgress,
+  }) {
+    final path = db.path;
+    if (path == null) {
+      return seedSelectedStates(
+        db,
+        index,
+        stateCodes,
+        loadState,
+        versionOverride: versionOverride,
+        onProgress: onProgress,
+      );
+    }
+    return CatalogBackground.seed(
+      path: path,
+      index: index,
+      states: stateCodes,
+      loadState: loadState,
+      version: versionOverride,
+      onProgress: (progress, _) => onProgress?.call(progress),
+    );
   }
 
   /// Seeds nationwide channels (if absent) plus [stateCodes], marks those

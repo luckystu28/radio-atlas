@@ -14,7 +14,7 @@ Put these in one folder, with the data date in a file named `VERSION`:
 | `airports.csv`, `airport-frequencies.csv`, `navaids.csv` | OurAirports |
 | `hearham.json` | hearham.com/api/repeaters/v1 |
 | `nif.txt` | pdftotext -layout of the CISA NIFOG 1.6.1A |
-| `marine.html` | US VHF marine table (Coast Guard data) |
+| `marine.html` | [USCG NAVCEN U.S. VHF channel table](https://www.navcen.uscg.gov/us-vhf-channel-information) |
 
 ```bash
 pip install shapely pyshp numpy

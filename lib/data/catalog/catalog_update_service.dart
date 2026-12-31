@@ -12,6 +12,7 @@ import '../../core/network/connectivity_probe.dart';
 import '../../core/network/network_gate.dart';
 import '../db/app_database.dart';
 import 'bundled_catalog.dart';
+import 'catalog_background.dart';
 import 'catalog_seeder.dart';
 import 'state_pack_downloader.dart';
 
@@ -200,11 +201,13 @@ class CatalogUpdateService {
       );
     }
 
-    final bytes = await downloader.resolveDownloadSize(
-      manifest,
-      loaded,
-      fallbackIndex: index,
-    );
+    final bytes = loaded.isEmpty && _hasNationwideAssets(manifest)
+        ? manifest.catalogJson!.size + manifest.usPack!.size
+        : await downloader.resolveDownloadSize(
+            manifest,
+            loaded,
+            fallbackIndex: index,
+          );
     return PendingCatalogUpdate(
       manifest: manifest,
       statesToUpdate: loaded,
@@ -270,6 +273,7 @@ class CatalogUpdateService {
     }
 
     _inFlight = true;
+    _updateProgress = onProgress;
     final client = httpClient ?? _buildDownloader().createHttpClient();
     final ownsClient = httpClient == null;
     try {
@@ -345,6 +349,57 @@ class CatalogUpdateService {
           updatedStates: statesToUpdate,
           message:
               'Updated ${statesToUpdate.length} ${statesToUpdate.length == 1 ? 'state' : 'states'} to $remoteVersion',
+        );
+      }
+
+      // Nationwide-only users download just the index and nationwide data.
+      if (loaded.isEmpty &&
+          _hasNationwideAssets(manifest) &&
+          (local == null || isNewer(remoteVersion, local))) {
+        networkGate.ensureOnline('catalog pack download');
+        final downloaded = <String, List<int>>{};
+        for (final item in {
+          'catalog.json': manifest.catalogJson!,
+          'US.bin': manifest.usPack!,
+        }.entries) {
+          final entry = item.value;
+          if (!sha256Pattern.hasMatch(entry.sha256)) {
+            throw CatalogIntegrityException(
+              'Manifest missing or invalid sha256 for ${item.key}',
+            );
+          }
+          if (!_isTrustedPackUrl(entry.url)) {
+            throw CatalogIntegrityException('Untrusted URL for ${item.key}');
+          }
+          final data = await _downloadBytes(client, entry.url);
+          if (data == null) {
+            return CatalogUpdateResult(
+              outcome: CatalogUpdateOutcome.failedSilently,
+              remoteVersion: remoteVersion,
+              localVersion: local,
+              message: 'Pack download failed',
+            );
+          }
+          if (sha256.convert(data).toString() != entry.sha256.toLowerCase() ||
+              (entry.size > 0 && data.length != entry.size)) {
+            throw CatalogIntegrityException(
+              'Checksum or size mismatch for ${item.key}',
+            );
+          }
+          downloaded[item.key] = data;
+        }
+        await _applyPack(
+          const [],
+          remoteVersion,
+          const {},
+          const [],
+          separateFiles: downloaded,
+        );
+        return CatalogUpdateResult(
+          outcome: CatalogUpdateOutcome.updated,
+          remoteVersion: remoteVersion,
+          localVersion: local,
+          message: 'Updated catalog to $remoteVersion',
         );
       }
 
@@ -434,9 +489,15 @@ class CatalogUpdateService {
       );
     } finally {
       _inFlight = false;
+      _updateProgress = null;
       if (ownsClient) client.close();
     }
   }
+
+  static bool _hasNationwideAssets(CatalogManifest manifest) =>
+      manifest.catalogJson != null &&
+      manifest.usPack != null &&
+      manifest.raw['files'] is! Map;
 
   bool _isTrustedPackUrl(String url) {
     final downloader = _buildDownloader();
@@ -538,39 +599,31 @@ class CatalogUpdateService {
     final tempPath = '$dbPath.updating';
     _deleteDbFiles(tempPath);
     _deleteDbFiles(backupPath);
-    _vacuumInto(db, tempPath);
 
     var liveClosed = false;
     try {
-      final tempDb = AppDatabase.openFile(tempPath);
-      try {
-        await CatalogSeeder.replaceStatesInPlace(
-          tempDb,
-          index,
-          states,
-          loadState,
-          versionOverride: manifest.version,
-        );
-        for (final code in states) {
-          final sha = manifest.states[code]?.sha256;
-          if (sha != null && sha.isNotEmpty) {
-            tempDb.setMeta('state_sha_$code', sha);
-          }
-        }
-        if (tempDb.getMeta(CatalogSeeder.versionKey) != manifest.version) {
-          throw StateError('Temp catalog version mismatch');
-        }
-        if (tempDb.frequencyCount() <= 0) {
-          throw StateError('Temp catalog empty');
-        }
-        tempDb.raw.execute('PRAGMA wal_checkpoint(TRUNCATE)');
-      } finally {
-        tempDb.close();
-      }
+      await CatalogBackground.replace(
+        sourcePath: dbPath,
+        path: tempPath,
+        index: index,
+        states: states,
+        statePaths: {
+          for (final entry in files.entries)
+            entry.key.toUpperCase(): entry.value.path,
+        },
+        version: manifest.version,
+        hashes: {
+          for (final code in states)
+            if (manifest.states[code]?.sha256 case final String sha
+                when sha.isNotEmpty)
+              code: sha,
+        },
+        onProgress: _installProgress(states),
+      );
       _deleteSidecars(tempPath);
 
       try {
-        db.raw.execute('PRAGMA wal_checkpoint(TRUNCATE)');
+        await CatalogBackground.checkpoint(dbPath);
       } catch (_) {}
       db.close();
       liveClosed = true;
@@ -606,22 +659,40 @@ class CatalogUpdateService {
     List<int> bytes,
     String remoteVersion,
     Map<String, dynamic> manifest,
-    List<String> loadedStates,
-  ) async {
+    List<String> loadedStates, {
+    Map<String, List<int>>? separateFiles,
+  }) async {
     if (_stagingDir.existsSync()) {
       _stagingDir.deleteSync(recursive: true);
     }
     _stagingDir.createSync(recursive: true);
 
+    // Never install a state that the user did not choose or has since removed.
+    final current = db.loadedStates().toSet();
+    final selected = loadedStates
+        .map(normalizeStateCode)
+        .where((code) => code != nationwideState && current.contains(code))
+        .toList();
+    final wanted = <String>{
+      'catalog.json',
+      'US.bin',
+      for (final code in selected) '$code.bin',
+    };
+
     final inline = manifest['files'];
-    if (inline is Map) {
+    if (separateFiles != null) {
+      for (final entry in separateFiles.entries) {
+        if (!wanted.contains(entry.key)) continue;
+        await _safeStagingFile(entry.key).writeAsBytes(entry.value);
+      }
+    } else if (inline is Map) {
       for (final entry in inline.entries) {
         final name = entry.key.toString();
         final content = entry.value;
         final dest = _safeStagingFile(name);
-        dest.parent.createSync(recursive: true);
+        if (!wanted.contains(safeRelativePath(name))) continue;
         if (content is String) {
-          if (name.endsWith('.json')) {
+          if (safeRelativePath(name).endsWith('.json')) {
             await dest.writeAsString(content);
           } else {
             await dest.writeAsBytes(base64Decode(content));
@@ -633,7 +704,12 @@ class CatalogUpdateService {
       for (final file in archive) {
         if (!file.isFile) continue;
         final dest = _safeStagingFile(file.name);
-        dest.parent.createSync(recursive: true);
+        if (!wanted.contains(safeRelativePath(file.name))) continue;
+        if (file.isSymbolicLink) {
+          throw CatalogIntegrityException(
+            'Catalog pack contains an invalid ${file.name}',
+          );
+        }
         await dest.writeAsBytes(file.content as List<int>);
       }
     }
@@ -650,21 +726,36 @@ class CatalogUpdateService {
       return File(p.join(_stagingDir.path, '$safeCode.bin')).readAsBytesSync();
     }
 
-    // Refresh only currently-loaded states if subset is selected, else all.
-    final onlyStates =
-        loadedStates.isNotEmpty &&
-            loadedStates.length < parsedIndex.states.length
-        ? loadedStates
-        : null;
+    Future<void> applySelected(AppDatabase target) async {
+      // Decode nationwide data before changing the database.
+      final us = File(p.join(_stagingDir.path, 'US.bin'));
+      StatePackReader? usReader;
+      if (us.existsSync()) {
+        usReader = StatePackReader(
+          await us.readAsBytes(),
+          stateCode: nationwideState,
+          counties: parsedIndex.packOrder(nationwideState),
+          services: parsedIndex.services,
+          sources: parsedIndex.sources,
+        );
+      }
+      final usRows = CatalogBackground.readNationwide(target, usReader);
+      await CatalogSeeder.replaceStatesInPlace(
+        target,
+        parsedIndex,
+        selected,
+        loadState,
+        versionOverride: parsedIndex.version,
+      );
+      target.saveUpdatedCatalogIndex(
+        indexJson,
+        nationwide: usReader == null ? null : usRows,
+      );
+    }
 
     final dbPath = db.path;
     if (dbPath == null) {
-      await CatalogSeeder.seed(
-        db,
-        parsedIndex,
-        loadState,
-        onlyStates: onlyStates,
-      );
+      await applySelected(db);
       return;
     }
 
@@ -674,46 +765,26 @@ class CatalogUpdateService {
     _deleteDbFiles(tempPath);
     _deleteDbFiles(backupPath);
 
-    _vacuumInto(db, tempPath);
-
     var liveClosed = false;
     try {
-      if (onlyStates != null) {
-        final tempDb = AppDatabase.openFile(tempPath);
-        try {
-          await CatalogSeeder.replaceStatesInPlace(
-            tempDb,
-            parsedIndex,
-            onlyStates,
-            loadState,
-            versionOverride: parsedIndex.version,
-          );
-          tempDb.raw.execute('PRAGMA wal_checkpoint(TRUNCATE)');
-        } finally {
-          tempDb.close();
-        }
-      } else {
-        await CatalogSeeder.seedFile(tempPath, indexJson, loadState);
-      }
-      final probe = AppDatabase.openFile(tempPath);
-      try {
-        if (probe.getMeta(CatalogSeeder.versionKey) != parsedIndex.version) {
-          throw StateError('Temp catalog version mismatch');
-        }
-        if (probe.getMeta('bulk_loading') == '1') {
-          throw StateError('Temp catalog stuck in bulk_loading');
-        }
-        if (probe.frequencyCount() <= 0) {
-          throw StateError('Temp catalog empty');
-        }
-        probe.raw.execute('PRAGMA wal_checkpoint(TRUNCATE)');
-      } finally {
-        probe.close();
-      }
+      await CatalogBackground.replace(
+        sourcePath: dbPath,
+        path: tempPath,
+        index: parsedIndex,
+        states: selected,
+        statePaths: {
+          for (final code in selected)
+            code: p.join(_stagingDir.path, '$code.bin'),
+        },
+        version: parsedIndex.version,
+        indexJson: indexJson,
+        nationwidePath: p.join(_stagingDir.path, 'US.bin'),
+        onProgress: _installProgress(selected),
+      );
       _deleteSidecars(tempPath);
 
       try {
-        db.raw.execute('PRAGMA wal_checkpoint(TRUNCATE)');
+        await CatalogBackground.checkpoint(dbPath);
       } catch (_) {}
       db.close();
       liveClosed = true;
@@ -745,11 +816,25 @@ class CatalogUpdateService {
     }
   }
 
-  /// SQLite-escaped VACUUM INTO snapshot of [source] into [destPath].
-  static void _vacuumInto(AppDatabase source, String destPath) {
-    final escaped = destPath.replaceAll("'", "''");
-    source.raw.execute("VACUUM INTO '$escaped'");
-  }
+  // Set only for the duration of one update check.
+  void Function(CatalogDownloadProgress progress)? _updateProgress;
+
+  BackgroundProgress _installProgress(List<String> states) =>
+      (progress, isolateName) {
+        _updateProgress?.call(
+          CatalogDownloadProgress(
+            stateCode: '',
+            stateName: '',
+            completedStates: 0,
+            totalStates: states.length,
+            stateFraction: progress.fraction,
+            overallFraction: progress.fraction,
+            receivedBytes: 0,
+            totalBytes: 0,
+            message: progress.message,
+          ),
+        );
+      };
 
   static void _deleteSidecars(String dbPath) {
     for (final suffix in ['-wal', '-shm']) {

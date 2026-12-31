@@ -64,9 +64,23 @@ jobs:
           done
           # NIFOG text extract (public-domain CISA/DHS FOG); PDF URL is unstable so ship fixtures.
           cp tools/catalog/fixtures/nif.txt "$DATA/nif.txt"
-          # USCG marine VHF table as published at MarineWaypoints (public-domain gov data).
-          curl -fsSL -o "$DATA/marine.html" "https://www.marinewaypoints.com/learn/vhf.shtml" \
+          # Official US Coast Guard Navigation Center (NAVCEN) marine VHF table.
+          curl -fsSL -o "$DATA/marine.html" "https://www.navcen.uscg.gov/us-vhf-channel-information" \
             || cp tools/catalog/fixtures/marine.html "$DATA/marine.html"
+          python - "$DATA/marine.html" <<'PY'
+import shutil, sys
+sys.path.insert(0, "tools/catalog")
+from build_catalog import MarineTable
+path = sys.argv[1]
+parser = MarineTable()
+try:
+    parser.feed(open(path, encoding="latin-1").read())
+    parser.close()
+except ValueError:
+    parser.rows = []
+if not parser.rows:
+    shutil.copyfile("tools/catalog/fixtures/marine.html", path)
+PY
           test -s "$DATA/nif.txt"
           test -s "$DATA/marine.html"
           ls -lah "$DATA" | head
