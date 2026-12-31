@@ -11,6 +11,7 @@ import 'core/network/connectivity_probe.dart';
 import 'core/theme/app_theme.dart';
 import 'core/rf/propagation.dart';
 import 'core/rf/receiver_profile.dart';
+import 'core/rf/repeater_info.dart';
 import 'data/importers/csv_importer.dart';
 import 'features/legal/terms.dart';
 import 'data/importers/json_importer.dart';
@@ -421,10 +422,14 @@ class AppController extends ChangeNotifier {
     if (!record.hasLocation || record.frequencyHz < 30e6) return null;
     return RfPropagation.estimateRanges(
       frequencyHz: record.frequencyHz,
-      erpWatts: record.erpWatts ?? 25,
+      erpWatts: record.effectiveErpWatts,
       haatMeters: record.effectiveHaat,
       receiver: receiver,
       terrain: terrain,
+      isRepeater: RepeaterInfo.isRepeater(record),
+      usedDefaultErp: record.erpWatts == null,
+      usedDefaultHaat: record.haatMeters == null,
+      terrainEstimatedHaat: record.hasTerrainEstimatedHaat,
     );
   }
 
@@ -436,7 +441,7 @@ class AppController extends ChangeNotifier {
     final pr = RfPropagation.receivedPowerDbm(
       distanceKm: dist,
       frequencyHz: record.frequencyHz,
-      erpWatts: record.erpWatts ?? 25,
+      erpWatts: record.effectiveErpWatts,
       haatMeters: record.effectiveHaat,
       receiver: receiver,
       terrain: terrain,

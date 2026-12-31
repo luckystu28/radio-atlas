@@ -53,10 +53,38 @@ class FrequencyRecord {
   final String? city;
   final bool isFavorite;
 
+  /// True when [haatMeters] was computed from USGS 3DEP terrain elevation.
+  bool get hasTerrainEstimatedHaat => (notes ?? '').contains('USGS 3DEP HAAT');
+
+  bool get _hasDuplexOffset =>
+      inputFrequencyHz != null && (inputFrequencyHz! - frequencyHz).abs() > 1;
+
+  /// Duplex repeater: a listed input offset, or a HearHam row marked Repeater.
+  bool get isDuplexRepeater {
+    if (_hasDuplexOffset) return true;
+    final n = (notes ?? '').toLowerCase();
+    return source == 'HearHam' && !n.contains('node') && !n.contains('simplex');
+  }
+
+  /// HearHam simplex node (AllStar/EchoLink personal or club node, no offset).
+  bool get isSimplexNode => source == 'HearHam' && !_hasDuplexOffset;
+
+  /// Effective radiated power for the range model, falling back to documented
+  /// repeater/node/generic defaults when catalog rows omit ERP.
+  double get effectiveErpWatts {
+    if (erpWatts != null) return erpWatts!;
+    if (isDuplexRepeater) return 50.0;
+    if (isSimplexNode) return 15.0;
+    return 25.0;
+  }
+
   /// Antenna height for the range model. Valley sites can have a negative
-  /// HAAT, which the model can't use, so 10 m is the floor.
+  /// HAAT, which the model can't use, so 10 m is the floor. Rows without a
+  /// HAAT (older catalogs, or sites the terrain step could not compute) fall
+  /// back to 100 m for duplex repeaters and 30 m otherwise.
   double get effectiveHaat {
-    final h = haatMeters ?? 30;
+    final fallback = isDuplexRepeater ? 100.0 : 30.0;
+    final h = haatMeters ?? fallback;
     return h < 10 ? 10 : h;
   }
 

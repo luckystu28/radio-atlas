@@ -199,7 +199,7 @@ void main() {
       db.close();
       db = AppDatabase.openFile(dbPath);
       final index = loadIndex();
-      expect(index.version, '2026.12.29');
+      expect(index.version, '2026.12.30');
       expect(
         CatalogUpdateService.shouldReseedFromBundled(
           db.getMeta(CatalogSeeder.versionKey),

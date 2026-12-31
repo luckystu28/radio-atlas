@@ -219,8 +219,8 @@ class PresetGenerator {
     return RfPropagation.receivedPowerDbm(
       distanceKm: dist,
       frequencyHz: record.frequencyHz,
-      erpWatts: record.erpWatts ?? 25,
-      haatMeters: record.haatMeters ?? 30,
+      erpWatts: record.effectiveErpWatts,
+      haatMeters: record.effectiveHaat,
       receiver: receiver,
       terrain: terrain,
     );

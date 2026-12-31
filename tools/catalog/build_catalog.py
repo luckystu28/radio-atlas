@@ -503,9 +503,16 @@ def pack(rows, fips):
 
 def main():
     a = argparse.ArgumentParser(); a.add_argument("--data", type=Path, required=True); a.add_argument("--out", type=Path, required=True)
+    a.add_argument("--elevation-cache", type=Path, default=None, help="Cache dir for USGS 3DEP .z16 overview tiles")
+    a.add_argument("--skip-haat", action="store_true", help="Skip USGS 3DEP HAAT computation")
     a = a.parse_args(); C = Counties(a.data); stats = Counter(); rows = []
     for fn in (uls, broadcast, noaa, airports, ham): rows += fn(a.data, C, stats)
     rows += national(a.data)
+    if not a.skip_haat:
+        from usgs_haat import enrich_rows_with_usgs_haat
+        cache_dir = a.elevation_cache or (a.data / "usgs-3dep-cache")
+        rows, haat_summary = enrich_rows_with_usgs_haat(rows, SOURCES, cache_dir)
+        stats["info: USGS 3DEP HAAT rows updated"] = haat_summary["updated_rows"]
     by = defaultdict(list)
     for r in rows: by["US" if r[0] == "00000" else C.info[r[0]]["state"]].append(r)
     cat = dict(version=a.data.joinpath("VERSION").read_text().strip(), services=SERVICES, sources=SOURCES, states=[], national=len(by["US"]))

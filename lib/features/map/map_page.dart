@@ -501,7 +501,7 @@ class _MapPageState extends State<MapPage> {
               record: selected,
               rangeText: range == null
                   ? selected.serviceType
-                  : 'Strong ${formatKm(range.strongKm)} · Reliable ${formatKm(range.reliableKm)} · Fringe ${formatKm(range.fringeKm)}',
+                  : 'Est. range · Strong ${formatKm(range.strongKm)} · Reliable ${formatKm(range.reliableKm)} · Fringe ${formatKm(range.fringeKm)}',
               onClear: () => controller.select(null),
               onTap: () => showFrequencyDetail(context, selected),
             ),

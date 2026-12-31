@@ -333,12 +333,12 @@ void main() {
       expect(httpCalls, 1); // manifest only
     });
 
-    test('404 / invalid JSON fails silently', () async {
+    test('404 manifest reports up to date with installed version', () async {
       final root = Directory.systemTemp.createTempSync('radio_atlas_upd_404');
       addTearDown(() => root.deleteSync(recursive: true));
       final db = AppDatabase.memory();
       addTearDown(db.close);
-      db.setMeta(CatalogSeeder.versionKey, '2026.12.20');
+      db.setMeta(CatalogSeeder.versionKey, '2026.12.30');
       final client = MockClient(
         (request) async => http.Response('missing', 404),
       );
@@ -349,7 +349,72 @@ void main() {
         httpClient: client,
       );
       final result = await service.checkAndApply();
-      expect(result.outcome, CatalogUpdateOutcome.failedSilently);
+      expect(result.outcome, CatalogUpdateOutcome.upToDate);
+      expect(result.localVersion, '2026.12.30');
+      expect(result.message, contains('No newer catalog available'));
+      expect(result.message, contains('2026.12.30'));
+    });
+
+    test(
+      'network failure and HTTP 500 fail silently with error message',
+      () async {
+        final root = Directory.systemTemp.createTempSync('radio_atlas_upd_net');
+        addTearDown(() => root.deleteSync(recursive: true));
+        final db = AppDatabase.memory();
+        addTearDown(db.close);
+        db.setMeta(CatalogSeeder.versionKey, '2026.12.30');
+
+        final errClient = MockClient(
+          (request) async => throw const SocketException('DNS lookup failed'),
+        );
+        final netRes = await CatalogUpdateService(
+          db: db,
+          networkGate: NetworkGate(),
+          rootDir: root,
+          httpClient: errClient,
+        ).checkAndApply();
+        expect(netRes.outcome, CatalogUpdateOutcome.failedSilently);
+        expect(netRes.message, contains('Network error'));
+
+        final http500 = MockClient(
+          (request) async => http.Response('boom', 500),
+        );
+        final srvRes = await CatalogUpdateService(
+          db: db,
+          networkGate: NetworkGate(),
+          rootDir: root,
+          httpClient: http500,
+        ).checkAndApply();
+        expect(srvRes.outcome, CatalogUpdateOutcome.failedSilently);
+        expect(srvRes.message, contains('HTTP 500'));
+      },
+    );
+
+    test('up to date (same version) reports installed version', () async {
+      final root = Directory.systemTemp.createTempSync('radio_atlas_upd_eq');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final db = AppDatabase.memory();
+      addTearDown(db.close);
+      db.setMeta(CatalogSeeder.versionKey, '2026.12.30');
+      final client = MockClient((request) async {
+        return http.Response(
+          jsonEncode({
+            'catalog_version': '2026.12.30',
+            'pack_url': 'https://github.com/luckystu28/radio-atlas/releases/download/catalog-latest/catalog-pack.zip',
+            'sha256': 'deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef',
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+      final result = await CatalogUpdateService(
+        db: db,
+        networkGate: NetworkGate(),
+        rootDir: root,
+        httpClient: client,
+      ).checkAndApply();
+      expect(result.outcome, CatalogUpdateOutcome.upToDate);
+      expect(result.message, contains('2026.12.30'));
     });
 
     test('bad checksum fails silently without applying', () async {

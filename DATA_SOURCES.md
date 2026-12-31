@@ -20,6 +20,10 @@ Works of the US federal government are generally in the public domain in the Uni
 - **National Interoperability Field Operations Guide (NIFOG) 1.6.1A**: US Department of Homeland Security / CISA interoperability channels. [DHS field operations guides](https://www.dhs.gov/publication/fog-documents); [USA.gov government copyright](https://www.usa.gov/government-copyright).
 - **US Coast Guard marine VHF channels**: channel numbers and frequencies from the [US Coast Guard Navigation Center (NAVCEN), U.S. VHF Channel Information](https://www.navcen.uscg.gov/us-vhf-channel-information). See [USA.gov government copyright](https://www.usa.gov/government-copyright).
 
+## Elevation (HAAT)
+
+- **USGS 3D Elevation Program (3DEP)**: 1-arc-second digital elevation models (public domain), used at catalog build time to compute Height Above Average Terrain (HAAT) along 8 radials (3–16 km) for HearHam repeaters/nodes and FCC rows missing HAAT. Raw elevation tiles are not bundled in the app. [USGS 3DEP](https://www.usgs.gov/3d-elevation-program); [USGS copyrights and credits](https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits).
+
 ## Maps
 
 Map tiles are loaded while the app is in use or cached on the user's device. They are not included in this repository's catalog.
