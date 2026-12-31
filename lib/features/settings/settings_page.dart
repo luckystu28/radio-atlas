@@ -35,14 +35,20 @@ class _SettingsPageState extends State<SettingsPage> {
       final name = file.name;
       final path = file.path;
       late final int inserted;
-      if (name.toLowerCase().endsWith('.sqlite') || name.toLowerCase().endsWith('.db')) {
+      if (name.toLowerCase().endsWith('.sqlite') ||
+          name.toLowerCase().endsWith('.db')) {
         if (path == null) {
           throw const FormatException('SQLite import needs a local file path');
         }
         inserted = await controller.importSqlite(path);
       } else {
-        final bytes = path != null ? await File(path).readAsBytes() : await file.readAsBytes();
-        inserted = await controller.importText(utf8.decode(bytes), filename: name);
+        final bytes = path != null
+            ? await File(path).readAsBytes()
+            : await file.readAsBytes();
+        inserted = await controller.importText(
+          utf8.decode(bytes),
+          filename: name,
+        );
       }
       setState(() {
         _failed = false;
@@ -57,12 +63,36 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   static const _sources = [
-    (Icons.badge_outlined, 'FCC licence database (ULS)', 'Public safety, business, aviation and marine stations'),
-    (Icons.radio_outlined, 'FCC FM and AM queries', 'Licensed broadcast stations, translators and low-power FM'),
-    (Icons.thunderstorm_outlined, 'NOAA/NWS', 'Weather Radio transmitters and the counties each one serves'),
-    (Icons.flight_outlined, 'OurAirports', 'Airport, tower, ATIS and beacon frequencies (public domain)'),
-    (Icons.cell_tower_outlined, 'HearHam.com', 'Community-run list of ham repeaters and nodes'),
-    (Icons.shield_outlined, 'FCC Part 95, CISA NIFOG, US Coast Guard', 'FRS, GMRS, MURS, CB, interoperability and marine channels'),
+    (
+      Icons.badge_outlined,
+      'FCC licence database (ULS)',
+      'Public safety, business, aviation and marine stations',
+    ),
+    (
+      Icons.radio_outlined,
+      'FCC FM and AM queries',
+      'Licensed broadcast stations, translators and low-power FM',
+    ),
+    (
+      Icons.thunderstorm_outlined,
+      'NOAA/NWS',
+      'Weather Radio transmitters and the counties each one serves',
+    ),
+    (
+      Icons.flight_outlined,
+      'OurAirports',
+      'Airport, tower, ATIS and beacon frequencies (public domain)',
+    ),
+    (
+      Icons.cell_tower_outlined,
+      'HearHam.com',
+      'Community-run list of ham repeaters and nodes',
+    ),
+    (
+      Icons.shield_outlined,
+      'FCC Part 95, CISA NIFOG, US Coast Guard',
+      'FRS, GMRS, MURS, CB, interoperability and marine channels',
+    ),
     (Icons.map_outlined, 'US Census Bureau', 'States and counties'),
   ];
 
@@ -80,15 +110,26 @@ class _SettingsPageState extends State<SettingsPage> {
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(
-                  color: (controller.strictOffline ? AppTheme.amber : AppTheme.teal).withValues(alpha: 0.14),
+                  color:
+                      (controller.strictOffline
+                              ? AppTheme.amber
+                              : AppTheme.teal)
+                          .withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(
-                  controller.strictOffline ? Icons.cloud_off_rounded : Icons.cloud_queue_rounded,
-                  color: controller.strictOffline ? AppTheme.amber : AppTheme.teal,
+                  controller.strictOffline
+                      ? Icons.cloud_off_rounded
+                      : Icons.cloud_queue_rounded,
+                  color: controller.strictOffline
+                      ? AppTheme.amber
+                      : AppTheme.teal,
                 ),
               ),
-              title: const Text('Strict Offline Mode (Zero API Calls)', style: TextStyle(fontWeight: FontWeight.w600)),
+              title: const Text(
+                'Strict Offline Mode (Zero API Calls)',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
               subtitle: Text(
                 'Blocks map tiles, pack tile downloads, and every outbound HTTP request.',
                 style: TextStyle(color: AppTheme.textSecondary),
@@ -97,8 +138,12 @@ class _SettingsPageState extends State<SettingsPage> {
               onChanged: controller.setStrictOffline,
             ),
           ),
-          const SectionLabel('Appearance', padding: EdgeInsets.fromLTRB(8, 20, 8, 8)),
+          const SectionLabel(
+            'Appearance',
+            padding: EdgeInsets.fromLTRB(8, 20, 8, 8),
+          ),
           const AppearanceSection(),
+          const SizedBox(height: AppTheme.sectionGap + 4),
           _Group(
             child: SwitchListTile(
               key: const ValueKey('remember-last-view'),
@@ -124,13 +169,22 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           ),
 
-          const SectionLabel('Data & presets', padding: EdgeInsets.fromLTRB(8, 20, 8, 8)),
+          const SectionLabel(
+            'Data & presets',
+            padding: EdgeInsets.fromLTRB(8, 20, 8, 8),
+          ),
           _Group(
             child: Column(
               children: [
                 ListTile(
-                  leading: _IconBadge(icon: Icons.file_open_rounded, color: AppTheme.cyan),
-                  title: const Text('Custom importer', style: TextStyle(fontWeight: FontWeight.w600)),
+                  leading: _IconBadge(
+                    icon: Icons.file_open_rounded,
+                    color: AppTheme.cyan,
+                  ),
+                  title: const Text(
+                    'Custom importer',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
                   subtitle: Text(
                     'CSV, JSON, CHIRP CSV, or SQLite frequency packs. RadioReference and FCC ULS columns auto-map.',
                     style: TextStyle(color: AppTheme.textSecondary),
@@ -140,40 +194,56 @@ class _SettingsPageState extends State<SettingsPage> {
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
                   child: Align(
                     alignment: Alignment.centerLeft,
-                    child: GradientButton(onPressed: _import, label: 'Import', icon: Icons.upload_file_rounded),
+                    child: GradientButton(
+                      onPressed: _import,
+                      label: 'Import',
+                      icon: Icons.upload_file_rounded,
+                    ),
                   ),
                 ),
                 const Divider(),
                 ListTile(
-                key: const ValueKey('check-catalog-updates'),
-                leading: _IconBadge(
-                  icon: Icons.cloud_sync_outlined,
-                  color: AppTheme.cyan,
-                  small: true,
+                  key: const ValueKey('check-catalog-updates'),
+                  leading: _IconBadge(
+                    icon: Icons.cloud_sync_outlined,
+                    color: AppTheme.cyan,
+                    small: true,
+                  ),
+                  title: const Text(
+                    'Check for catalog updates',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    controller.catalogUpdateBusy
+                        ? 'Checking…'
+                        : (controller.lastCatalogUpdate?.message ??
+                              'Downloads newer offline catalogs when online'),
+                    style: TextStyle(
+                      color: AppTheme.textSecondary,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                  trailing: controller.catalogUpdateBusy
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Icon(Icons.refresh_rounded, color: AppTheme.teal),
+                  onTap: controller.catalogUpdateBusy
+                      ? null
+                      : () => controller.checkCatalogUpdate(manual: true),
                 ),
-                title: const Text('Check for catalog updates', style: TextStyle(fontWeight: FontWeight.w600)),
-                subtitle: Text(
-                  controller.catalogUpdateBusy
-                      ? 'Checking…'
-                      : (controller.lastCatalogUpdate?.message ??
-                          'Downloads newer offline catalogs when online'),
-                  style: TextStyle(color: AppTheme.textSecondary, fontSize: 12.5),
-                ),
-                trailing: controller.catalogUpdateBusy
-                    ? const SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Icon(Icons.refresh_rounded, color: AppTheme.teal),
-                onTap: controller.catalogUpdateBusy
-                    ? null
-                    : () => controller.checkCatalogUpdate(manual: true),
-              ),
-              const Divider(height: 1),
-              ListTile(
-                  leading: _IconBadge(icon: Icons.tune_rounded, color: AppTheme.violet),
-                  title: const Text('Radio preset generator', style: TextStyle(fontWeight: FontWeight.w600)),
+                const Divider(height: 1),
+                ListTile(
+                  leading: _IconBadge(
+                    icon: Icons.tune_rounded,
+                    color: AppTheme.violet,
+                  ),
+                  title: const Text(
+                    'Radio preset generator',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
                   subtitle: Text(
                     'Export CHIRP, Uniden, Whistler, DMR, and SDR files offline.',
                     style: TextStyle(color: AppTheme.textSecondary),
@@ -181,7 +251,9 @@ class _SettingsPageState extends State<SettingsPage> {
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () {
                     Navigator.of(context).push(
-                      MaterialPageRoute<void>(builder: (_) => const PresetsPage()),
+                      MaterialPageRoute<void>(
+                        builder: (_) => const PresetsPage(),
+                      ),
                     );
                   },
                 ),
@@ -192,16 +264,26 @@ class _SettingsPageState extends State<SettingsPage> {
             Padding(
               padding: const EdgeInsets.only(top: 12),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
                 decoration: BoxDecoration(
-                  color: (_failed ? AppTheme.danger : AppTheme.teal).withValues(alpha: 0.12),
+                  color: (_failed ? AppTheme.danger : AppTheme.teal).withValues(
+                    alpha: 0.12,
+                  ),
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: (_failed ? AppTheme.danger : AppTheme.teal).withValues(alpha: 0.4)),
+                  border: Border.all(
+                    color: (_failed ? AppTheme.danger : AppTheme.teal)
+                        .withValues(alpha: 0.4),
+                  ),
                 ),
                 child: Row(
                   children: [
                     Icon(
-                      _failed ? Icons.error_outline_rounded : Icons.check_circle_outline_rounded,
+                      _failed
+                          ? Icons.error_outline_rounded
+                          : Icons.check_circle_outline_rounded,
                       color: _failed ? AppTheme.danger : AppTheme.teal,
                       size: 20,
                     ),
@@ -211,21 +293,38 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
               ),
             ),
-          const SectionLabel('Built-in data', padding: EdgeInsets.fromLTRB(8, 20, 8, 8)),
+          const SectionLabel(
+            'Built-in data',
+            padding: EdgeInsets.fromLTRB(8, 20, 8, 8),
+          ),
           _Group(
             child: Column(
               children: [
                 for (var i = 0; i < _sources.length; i++) ...[
                   if (i > 0) const Divider(indent: 64),
                   ListTile(
-                    leading: _IconBadge(icon: _sources[i].$1, color: AppTheme.textSecondary, small: true),
-                    title: Text(_sources[i].$2, style: const TextStyle(fontWeight: FontWeight.w500)),
-                    subtitle: Text(_sources[i].$3, style: TextStyle(color: AppTheme.textSecondary)),
+                    leading: _IconBadge(
+                      icon: _sources[i].$1,
+                      color: AppTheme.textSecondary,
+                      small: true,
+                    ),
+                    title: Text(
+                      _sources[i].$2,
+                      style: const TextStyle(fontWeight: FontWeight.w500),
+                    ),
+                    subtitle: Text(
+                      _sources[i].$3,
+                      style: TextStyle(color: AppTheme.textSecondary),
+                    ),
                   ),
                 ],
                 const Divider(indent: 64),
                 ListTile(
-                  leading: _IconBadge(icon: Icons.event_outlined, color: AppTheme.textSecondary, small: true),
+                  leading: _IconBadge(
+                    icon: Icons.event_outlined,
+                    color: AppTheme.textSecondary,
+                    small: true,
+                  ),
                   title: Text('Data date ${controller.services.index.version}'),
                   subtitle: Text(
                     'FCC licences do not list tones, talkgroups or encryption, so those are blank for licensed channels.',
@@ -235,7 +334,10 @@ class _SettingsPageState extends State<SettingsPage> {
               ],
             ),
           ),
-          const SectionLabel('About', padding: EdgeInsets.fromLTRB(8, 20, 8, 8)),
+          const SectionLabel(
+            'About',
+            padding: EdgeInsets.fromLTRB(8, 20, 8, 8),
+          ),
           GlowCard(
             padding: EdgeInsets.zero,
             child: ClipRRect(
@@ -253,13 +355,25 @@ class _SettingsPageState extends State<SettingsPage> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('Radio Atlas', style: Theme.of(context).textTheme.titleLarge),
+                            Text(
+                              'Radio Atlas',
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
                             const SizedBox(height: 2),
-                            Text('Version $appVersion', style: AppTheme.mono(size: 12.5, color: AppTheme.teal)),
+                            Text(
+                              'Version $appVersion',
+                              style: AppTheme.mono(
+                                size: 12.5,
+                                color: AppTheme.teal,
+                              ),
+                            ),
                             const SizedBox(height: 6),
                             Text(
                               'Offline-first US radio frequency explorer with county packs, maps and estimated range.',
-                              style: TextStyle(color: AppTheme.textSecondary, fontSize: 12.5),
+                              style: TextStyle(
+                                color: AppTheme.textSecondary,
+                                fontSize: 12.5,
+                              ),
                             ),
                           ],
                         ),
@@ -297,7 +411,11 @@ class _Group extends StatelessWidget {
 }
 
 class _IconBadge extends StatelessWidget {
-  const _IconBadge({required this.icon, required this.color, this.small = false});
+  const _IconBadge({
+    required this.icon,
+    required this.color,
+    this.small = false,
+  });
   final IconData icon;
   final Color color;
   final bool small;

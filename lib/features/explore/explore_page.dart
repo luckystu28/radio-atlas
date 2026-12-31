@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -13,6 +14,9 @@ import '../detail/frequency_detail_sheet.dart';
 class ExplorePage extends StatefulWidget {
   const ExplorePage({super.key});
 
+  /// Maximum rows loaded while restoring a saved scroll offset (50 pages of 40).
+  static const int maxRestoreRows = 2000;
+
   @override
   State<ExplorePage> createState() => _ExplorePageState();
 }
@@ -22,6 +26,7 @@ class _ExplorePageState extends State<ExplorePage> {
   final _scroll = ScrollController();
   late AppController _controller;
   bool _restoringScroll = false;
+  bool _restoreCancelled = false;
 
   @override
   void initState() {
@@ -81,62 +86,79 @@ class _ExplorePageState extends State<ExplorePage> {
     return WidgetsBinding.instance.endOfFrame;
   }
 
-  /// Loads further pages until the list reaches [savedOffset] or runs out of
-  /// rows, then jumps once.
+  void _cancelScrollRestore() {
+    if (!_restoringScroll) return;
+    _restoreCancelled = true;
+    _restoringScroll = false;
+  }
+
+  /// Loads further pages until the list reaches [savedOffset], hits
+  /// [ExplorePage.maxRestoreRows], or runs out of rows, then jumps once.
+  /// Cancels immediately if the user starts scrolling.
   Future<void> _restoreScroll(double savedOffset) async {
     final controller = _controller;
-    while (mounted && controller.loading) {
+    while (mounted && !_restoreCancelled && controller.loading) {
       await _nextFrame();
     }
-    if (!mounted) return;
+    if (!mounted || _restoreCancelled) return;
 
-    while (mounted && _scroll.hasClients) {
+    while (mounted && !_restoreCancelled && _scroll.hasClients) {
       if (_availableScrollExtent() >= savedOffset) break;
       if (controller.page.length >= controller.total) break;
+      if (controller.page.length >= ExplorePage.maxRestoreRows) break;
       final before = controller.page.length;
       await controller.loadMore();
-      if (!mounted) return;
+      if (!mounted || _restoreCancelled) return;
       await _nextFrame();
-      if (!mounted) return;
+      if (!mounted || _restoreCancelled) return;
       if (controller.page.length <= before) break;
     }
-    if (!mounted) return;
+    if (!mounted || _restoreCancelled) return;
 
     if (_scroll.hasClients) {
       // Ensure newly loaded rows are present before restoring the position.
       await _nextFrame();
-      if (!mounted) return;
+      if (!mounted || _restoreCancelled) return;
       if (_scroll.hasClients) {
-        // Don't clamp to a possibly stale extent; layout corrects the offset
-        // to the real end once the loaded rows have been measured.
+        // Jump to the requested offset so Flutter lays out the newly appended
+        // rows; if the list is shorter, clamp below once layout settles.
         _scroll.jumpTo(savedOffset);
         await _nextFrame();
-        if (!mounted) return;
+        if (!mounted || _restoreCancelled) return;
 
-        // Tile heights vary. If the estimate was short, load a little more.
+        // Tile heights vary. If the estimate was short, load a little more up
+        // to the row cap.
         while (mounted &&
+            !_restoreCancelled &&
             _scroll.hasClients &&
             _scroll.position.maxScrollExtent + 0.5 < savedOffset &&
-            controller.page.length < controller.total) {
+            controller.page.length < controller.total &&
+            controller.page.length < ExplorePage.maxRestoreRows) {
           final before = controller.page.length;
           await controller.loadMore();
-          if (!mounted) return;
+          if (!mounted || _restoreCancelled) return;
           await _nextFrame();
-          if (!mounted) return;
+          if (!mounted || _restoreCancelled) return;
           if (controller.page.length <= before) break;
           _scroll.jumpTo(savedOffset);
           await _nextFrame();
-          if (!mounted) return;
+          if (!mounted || _restoreCancelled) return;
         }
 
-        if (_scroll.hasClients &&
-            _scroll.position.pixels > _scroll.position.maxScrollExtent) {
-          _scroll.jumpTo(_scroll.position.maxScrollExtent);
-          await _nextFrame();
-          if (!mounted) return;
+        if (_scroll.hasClients) {
+          final clamped = savedOffset.clamp(
+            0.0,
+            _scroll.position.maxScrollExtent,
+          );
+          if ((_scroll.position.pixels - clamped).abs() > 0.5) {
+            _scroll.jumpTo(clamped);
+            await _nextFrame();
+            if (!mounted || _restoreCancelled) return;
+          }
         }
       }
     }
+    if (_restoreCancelled) return;
     _restoringScroll = false;
     if (_scroll.hasClients) {
       controller.rememberExploreScroll(_scroll.position.pixels);
@@ -204,7 +226,7 @@ class _ExplorePageState extends State<ExplorePage> {
               AppTheme.pageInset,
               AppTheme.sectionGap,
               AppTheme.pageInset,
-              0,
+              AppTheme.sectionGap - FrequencyTile.verticalPadding,
             ),
             child: Row(
               key: ValueKey('explore-count'),
@@ -288,21 +310,33 @@ class _ExplorePageState extends State<ExplorePage> {
                         ? 'Try another search or state, or turn off Has PL tone.'
                         : 'Try another search, service or county.',
                   )
-                : ListView.builder(
-                    controller: _scroll,
-                    padding: const EdgeInsets.only(
-                      top: AppTheme.sectionGap - FrequencyTile.verticalPadding,
-                      bottom: 16,
-                    ),
-                    itemCount: controller.page.length,
-                    itemBuilder: (context, index) {
-                      final record = controller.page[index];
-                      return FrequencyTile(
-                        record: record,
-                        onTap: () => showFrequencyDetail(context, record),
-                        onFavorite: () => controller.toggleFavorite(record),
-                      );
+                : NotificationListener<ScrollNotification>(
+                    onNotification: (notification) {
+                      if (_restoringScroll &&
+                          ((notification is UserScrollNotification &&
+                                  notification.direction !=
+                                      ScrollDirection.idle) ||
+                              (notification is ScrollStartNotification &&
+                                  notification.dragDetails != null))) {
+                        _cancelScrollRestore();
+                      }
+                      return false;
                     },
+                    child: ClipRect(
+                      child: ListView.builder(
+                        controller: _scroll,
+                        padding: const EdgeInsets.only(top: 0, bottom: 16),
+                        itemCount: controller.page.length,
+                        itemBuilder: (context, index) {
+                          final record = controller.page[index];
+                          return FrequencyTile(
+                            record: record,
+                            onTap: () => showFrequencyDetail(context, record),
+                            onFavorite: () => controller.toggleFavorite(record),
+                          );
+                        },
+                      ),
+                    ),
                   ),
           ),
         ],

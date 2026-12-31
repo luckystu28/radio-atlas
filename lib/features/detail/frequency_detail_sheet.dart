@@ -30,7 +30,9 @@ class FrequencyDetailSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<AppController>();
-    final live = record.id == null ? record : (controller.services.db.byId(record.id!) ?? record);
+    final live = record.id == null
+        ? record
+        : (controller.services.db.byId(record.id!) ?? record);
     final range = controller.rangeFor(live);
     final link = controller.linkFor(live);
     final color = serviceColor(live.serviceType);
@@ -78,40 +80,64 @@ class FrequencyDetailSheet extends StatelessWidget {
                               value,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: AppTheme.mono(size: 38, weight: FontWeight.w700, letterSpacing: -1),
+                              style: AppTheme.mono(
+                                size: 38,
+                                weight: FontWeight.w700,
+                                letterSpacing: -1,
+                              ),
                             ),
                           ),
                           const SizedBox(width: 8),
                           Text(
                             unit,
-                            style: AppTheme.mono(size: 16, weight: FontWeight.w500, color: AppTheme.teal),
+                            style: AppTheme.mono(
+                              size: 16,
+                              weight: FontWeight.w500,
+                              color: AppTheme.teal,
+                            ),
                           ),
                         ],
                       ),
                       const SizedBox(height: 4),
                       Text(
                         live.displayName,
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(fontSize: 17),
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontSize: 17),
                       ),
                       const SizedBox(height: 12),
                       Wrap(
+                        key: const ValueKey('detail-tag-chips'),
                         spacing: 6,
                         runSpacing: 6,
                         children: [
-                          _backedTag(ServiceChip(
-                            label: live.serviceType,
-                            color: Color.lerp(color, AppTheme.textPrimary, 0.5)!,
-                          )),
-                          _backedTag(ServiceChip(
-                            label: live.mode,
-                            color: AppTheme.textPrimary,
-                          )),
+                          _backedTag(
+                            ServiceChip(
+                              label: live.serviceType,
+                              color: Color.lerp(
+                                color,
+                                AppTheme.textPrimary,
+                                0.5,
+                              )!,
+                            ),
+                          ),
+                          _backedTag(
+                            ServiceChip(
+                              label: live.mode,
+                              color: AppTheme.textPrimary,
+                            ),
+                          ),
                           if (live.placeName.isNotEmpty)
-                            _backedTag(ServiceChip(
-                              label: live.placeName,
-                              color: Color.lerp(AppTheme.cyan, AppTheme.textPrimary, 0.5)!,
-                              icon: Icons.place_outlined,
-                            )),
+                            _backedTag(
+                              ServiceChip(
+                                label: live.placeName,
+                                color: Color.lerp(
+                                  AppTheme.cyan,
+                                  AppTheme.textPrimary,
+                                  0.5,
+                                )!,
+                                icon: Icons.place_outlined,
+                              ),
+                            ),
                         ],
                       ),
                     ],
@@ -120,11 +146,17 @@ class FrequencyDetailSheet extends StatelessWidget {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+              padding: const EdgeInsets.fromLTRB(
+                AppTheme.pageInset,
+                AppTheme.sectionGap + 4,
+                AppTheme.pageInset,
+                32,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Wrap(
+                    key: const ValueKey('detail-action-buttons'),
                     spacing: 8,
                     runSpacing: 8,
                     children: [
@@ -132,7 +164,11 @@ class FrequencyDetailSheet extends StatelessWidget {
                         icon: Icons.copy_rounded,
                         label: 'Copy',
                         onPressed: () async {
-                          await Clipboard.setData(ClipboardData(text: live.frequencyMhz.toStringAsFixed(6)));
+                          await Clipboard.setData(
+                            ClipboardData(
+                              text: live.frequencyMhz.toStringAsFixed(6),
+                            ),
+                          );
                           if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(content: Text('Frequency copied')),
@@ -145,17 +181,25 @@ class FrequencyDetailSheet extends StatelessWidget {
                         style: live.isFavorite
                             ? OutlinedButton.styleFrom(
                                 foregroundColor: AppTheme.amber,
-                                side: BorderSide(color: AppTheme.amber.withValues(alpha: 0.6)),
+                                side: BorderSide(
+                                  color: AppTheme.amber.withValues(alpha: 0.6),
+                                ),
                               )
                             : null,
-                        icon: Icon(live.isFavorite ? Icons.star_rounded : Icons.star_outline_rounded),
+                        icon: Icon(
+                          live.isFavorite
+                              ? Icons.star_rounded
+                              : Icons.star_outline_rounded,
+                        ),
                         label: Text(live.isFavorite ? 'Favorited' : 'Favorite'),
                       ),
                       OutlinedButton.icon(
                         onPressed: () {
                           Navigator.pop(context);
                           Navigator.of(context).push(
-                            MaterialPageRoute<void>(builder: (_) => const PresetsPage()),
+                            MaterialPageRoute<void>(
+                              builder: (_) => const PresetsPage(),
+                            ),
                           );
                         },
                         icon: const Icon(Icons.ios_share_rounded),
@@ -171,11 +215,7 @@ class FrequencyDetailSheet extends StatelessWidget {
                   _DetailCard(
                     rows: [
                       ('Input / offset', _offset(live), true),
-                      (
-                        'Tone / NAC / CC',
-                        _toneText(live),
-                        true
-                      ),
+                      ('Tone / NAC / CC', _toneText(live), true),
                       ('Callsign', live.callsign ?? '—', true),
                       ('Licensee', live.licensee ?? '—', false),
                       ('Agency', live.agency ?? '—', false),
@@ -185,11 +225,27 @@ class FrequencyDetailSheet extends StatelessWidget {
                         live.hasLocation
                             ? '${live.latitude!.toStringAsFixed(5)}, ${live.longitude!.toStringAsFixed(5)}'
                             : '—',
-                        true
+                        true,
                       ),
-                      ('ERP', live.erpWatts == null ? '—' : '${live.erpWatts!.toStringAsFixed(1)} W', true),
-                      ('HAAT', live.haatMeters == null ? '—' : '${live.haatMeters!.toStringAsFixed(0)} m', true),
-                      ('Source / pack', '${live.source ?? '—'} / ${live.packId ?? '—'}', false),
+                      (
+                        'ERP',
+                        live.erpWatts == null
+                            ? '—'
+                            : '${live.erpWatts!.toStringAsFixed(1)} W',
+                        true,
+                      ),
+                      (
+                        'HAAT',
+                        live.haatMeters == null
+                            ? '—'
+                            : '${live.haatMeters!.toStringAsFixed(0)} m',
+                        true,
+                      ),
+                      (
+                        'Source / pack',
+                        '${live.source ?? '—'} / ${live.packId ?? '—'}',
+                        false,
+                      ),
                       if (live.notes != null) ('Notes', live.notes!, false),
                     ],
                   ),
@@ -213,14 +269,18 @@ class FrequencyDetailSheet extends StatelessWidget {
                       if (link != null) ...[
                         ('Distance', formatKm(link.distanceKm), true),
                         ('Bearing', formatBearing(link.bearingDeg), true),
-                        ('Rx power', '${link.receivedPowerDbm.toStringAsFixed(1)} dBm', true),
+                        (
+                          'Rx power',
+                          '${link.receivedPowerDbm.toStringAsFixed(1)} dBm',
+                          true,
+                        ),
                         ('Reception', _reception(link.reception), false),
                       ],
                     ],
                     emptyMessage: range == null
                         ? (live.hasLocation
-                            ? 'No estimate below 30 MHz. AM, CB and HF signals travel by ground wave and skip.'
-                            : 'No estimate: this channel has no fixed transmitter location.')
+                              ? 'No estimate below 30 MHz. AM, CB and HF signals travel by ground wave and skip.'
+                              : 'No estimate: this channel has no fixed transmitter location.')
                         : null,
                   ),
                 ],
@@ -234,12 +294,12 @@ class FrequencyDetailSheet extends StatelessWidget {
 
   // Give tags over the glass a nearly opaque background without changing layout.
   Widget _backedTag(Widget tag) => DecoratedBox(
-        decoration: BoxDecoration(
-          color: AppTheme.surface.withValues(alpha: 0.94),
-          borderRadius: BorderRadius.circular(99),
-        ),
-        child: tag,
-      );
+    decoration: BoxDecoration(
+      color: AppTheme.surface.withValues(alpha: 0.94),
+      borderRadius: BorderRadius.circular(99),
+    ),
+    child: tag,
+  );
 
   String _toneText(FrequencyRecord live) {
     final tones = RepeaterTones.of(live);
@@ -255,20 +315,25 @@ class FrequencyDetailSheet extends StatelessWidget {
   }
 
   String _offset(FrequencyRecord live) {
-    if (live.inputFrequencyHz == null && live.offsetHz == null) return 'Simplex / RX only';
-    final input = live.inputFrequencyHz == null ? '' : '${formatMhz(live.inputFrequencyHz!)} MHz';
-    final offset = live.offsetHz == null ? '' : ' (${(live.offsetHz! / 1e6).toStringAsFixed(3)} MHz)';
+    if (live.inputFrequencyHz == null && live.offsetHz == null) {
+      return 'Simplex / RX only';
+    }
+    final input = live.inputFrequencyHz == null
+        ? ''
+        : '${formatMhz(live.inputFrequencyHz!)} MHz';
+    final offset = live.offsetHz == null
+        ? ''
+        : ' (${(live.offsetHz! / 1e6).toStringAsFixed(3)} MHz)';
     return '$input$offset';
   }
 
   String _reception(ReceptionClass value) => switch (value) {
-        ReceptionClass.strong => 'Strong',
-        ReceptionClass.reliable => 'Reliable',
-        ReceptionClass.fringe => 'Fringe',
-        ReceptionClass.none => 'Unlikely',
-      };
+    ReceptionClass.strong => 'Strong',
+    ReceptionClass.reliable => 'Reliable',
+    ReceptionClass.fringe => 'Fringe',
+    ReceptionClass.none => 'Unlikely',
+  };
 }
-
 
 /// Clear repeater breakdown: output, input, offset, PL/CTCSS/DCS tones,
 /// access codes, mode, callsign, location, status and source.
@@ -289,25 +354,35 @@ class _RepeaterSummary extends StatelessWidget {
       ('Output (listen)', mhz(record.frequencyHz), true),
       (
         'Input (transmit)',
-        input == null || (input - record.frequencyHz).abs() < 1 ? 'Simplex (same as output)' : mhz(input),
-        true
+        input == null || (input - record.frequencyHz).abs() < 1
+            ? 'Simplex (same as output)'
+            : mhz(input),
+        true,
       ),
       (
         'Offset',
         offset == null || offset.abs() < 1
             ? 'Simplex'
             : '${offset > 0 ? '+' : '\u2212'}${(offset.abs() / 1e6).toStringAsFixed(3)} MHz',
-        true
+        true,
       ),
-      ('PL / tone (repeater transmits)', tones.encode.isEmpty ? 'None listed' : tones.describe(tones.encode), true),
+      (
+        'PL / tone (repeater transmits)',
+        tones.encode.isEmpty ? 'None listed' : tones.describe(tones.encode),
+        true,
+      ),
       (
         'PL / tone (repeater listens)',
         tones.decode.isEmpty
-            ? (tones.encode.isEmpty ? 'None listed' : 'Same as transmitted tone (not listed separately)')
+            ? (tones.encode.isEmpty
+                  ? 'None listed'
+                  : 'Same as transmitted tone (not listed separately)')
             : tones.describe(tones.decode),
-        true
+        true,
       ),
-      if (tones.access.isNotEmpty || record.colorCode != null || record.nac != null)
+      if (tones.access.isNotEmpty ||
+          record.colorCode != null ||
+          record.nac != null)
         (
           'Access code',
           [
@@ -315,7 +390,7 @@ class _RepeaterSummary extends StatelessWidget {
             if (record.colorCode != null) 'CC ${record.colorCode}',
             if (record.nac != null) 'NAC ${record.nac}',
           ].join(' · '),
-          true
+          true,
         ),
       ('Mode', record.mode, true),
       ('Callsign', record.callsign ?? '—', true),
@@ -325,11 +400,20 @@ class _RepeaterSummary extends StatelessWidget {
           if (record.city != null && record.city!.isNotEmpty) record.city!,
           record.placeName,
         ].join(' · '),
-        false
+        false,
       ),
       ('Type', node ? 'Node / simplex' : 'Repeater', false),
-      if (hearham) ('Status', 'Operational (HearHam lists operational repeaters only)', false),
-      ('Source', hearham ? 'HearHam.com repeater directory' : (record.source ?? '—'), false),
+      if (hearham)
+        (
+          'Status',
+          'Operational (HearHam lists operational repeaters only)',
+          false,
+        ),
+      (
+        'Source',
+        hearham ? 'HearHam.com repeater directory' : (record.source ?? '—'),
+        false,
+      ),
     ];
     return _DetailCard(rows: rows);
   }
@@ -359,7 +443,10 @@ class _DetailCard extends StatelessWidget {
           if (emptyMessage != null)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text(emptyMessage!, style: TextStyle(color: AppTheme.textSecondary)),
+              child: Text(
+                emptyMessage!,
+                style: TextStyle(color: AppTheme.textSecondary),
+              ),
             ),
           for (var i = 0; i < visible.length; i++) ...[
             if (i > 0) const Divider(),
@@ -378,7 +465,10 @@ class _DetailCard extends StatelessWidget {
         children: [
           Expanded(
             flex: 4,
-            child: Text(key, style: TextStyle(color: AppTheme.textSecondary, fontSize: 13.5)),
+            child: Text(
+              key,
+              style: TextStyle(color: AppTheme.textSecondary, fontSize: 13.5),
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -407,43 +497,52 @@ class _RangeBars extends StatelessWidget {
   Widget build(BuildContext context) {
     final maxKm = range.fringeKm <= 0 ? 1.0 : range.fringeKm;
     Widget bar(String label, double km, Color color) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Row(
-            children: [
-              SizedBox(
-                width: 64,
-                child: Text(label, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w600)),
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 64,
+            child: Text(
+              label,
+              style: TextStyle(
+                color: color,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
               ),
-              Expanded(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(99),
-                  child: Container(
-                    height: 8,
-                    color: AppTheme.track,
-                    alignment: Alignment.centerLeft,
-                    child: FractionallySizedBox(
-                      widthFactor: (km / maxKm).clamp(0.02, 1.0),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(colors: [color.withValues(alpha: 0.55), color]),
-                        ),
+            ),
+          ),
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(99),
+              child: Container(
+                height: 8,
+                color: AppTheme.track,
+                alignment: Alignment.centerLeft,
+                child: FractionallySizedBox(
+                  widthFactor: (km / maxKm).clamp(0.02, 1.0),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [color.withValues(alpha: 0.55), color],
                       ),
                     ),
                   ),
                 ),
               ),
-              const SizedBox(width: 10),
-              SizedBox(
-                width: 70,
-                child: Text(
-                  formatKm(km),
-                  textAlign: TextAlign.right,
-                  style: AppTheme.mono(size: 12, weight: FontWeight.w500),
-                ),
-              ),
-            ],
+            ),
           ),
-        );
+          const SizedBox(width: 10),
+          SizedBox(
+            width: 70,
+            child: Text(
+              formatKm(km),
+              textAlign: TextAlign.right,
+              style: AppTheme.mono(size: 12, weight: FontWeight.w500),
+            ),
+          ),
+        ],
+      ),
+    );
     return Column(
       children: [
         bar('Strong', range.strongKm, AppTheme.teal),

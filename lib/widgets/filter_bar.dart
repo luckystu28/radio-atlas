@@ -302,7 +302,7 @@ class AtlasFilterBar extends StatelessWidget {
 /// Flexible label and an Expanded summary left unused space at the end.
 class _BarLabels extends MultiChildRenderObjectWidget {
   _BarLabels({required Widget label, required Widget summary})
-      : super(children: <Widget>[label, summary]);
+    : super(children: <Widget>[label, summary]);
 
   @override
   _RenderBarLabels createRenderObject(BuildContext context) =>
@@ -733,14 +733,11 @@ class _RenderLimitedChips extends RenderBox
     var height = 0.0;
     if (layout != null) {
       for (var i = 0; i < _visible.length; i++) {
-        (_visible[i].parentData! as _LimitedChipsData).offset =
-            layout.$1[i];
+        (_visible[i].parentData! as _LimitedChipsData).offset = layout.$1[i];
       }
       height = layout.$2;
     }
-    size = constraints.constrain(
-      Size(width.isFinite ? width : 0, height),
-    );
+    size = constraints.constrain(Size(width.isFinite ? width : 0, height));
   }
 
   @override
@@ -1013,7 +1010,7 @@ class _FiltersSheetState extends State<FiltersSheet> {
                   active: counties.isNotEmpty,
                   onTap: () => pickCountyRegion(context, controller),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 22),
                 const _SectionLabel('Channels'),
                 _MultiChoiceGroup(
                   keyName: 'filter-service',
@@ -1054,7 +1051,7 @@ class _FiltersSheetState extends State<FiltersSheet> {
                     }
                   },
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 22),
                 const _SectionLabel('Frequency range'),
                 _MultiChoiceGroup(
                   keyName: 'filter-bands',
@@ -1067,7 +1064,9 @@ class _FiltersSheetState extends State<FiltersSheet> {
                         label: '${band.label} · ${band.rangeLabel}',
                       ),
                   ],
-                  selected: f.hasCustomRange ? <String>{} : f.selectedBands.toSet(),
+                  selected: f.hasCustomRange
+                      ? <String>{}
+                      : f.selectedBands.toSet(),
                   keyFor: (id) => 'band-$id',
                   onChanged: (next) => controller.updateFilter(
                     controller.filter.copyWith(
@@ -1164,7 +1163,7 @@ class _FiltersSheetState extends State<FiltersSheet> {
                       label: const Text('Clear frequency range'),
                     ),
                   ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 22),
                 const _SectionLabel('Radio'),
                 _MultiChoiceGroup(
                   keyName: 'filter-hardware',
@@ -1206,7 +1205,7 @@ class _FiltersSheetState extends State<FiltersSheet> {
                 if (widget.showFavorites ||
                     widget.showReceivable ||
                     widget.showNationwide) ...[
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 22),
                   const _SectionLabel('Show only'),
                   if (widget.showFavorites)
                     _SwitchRow(
@@ -1243,7 +1242,7 @@ class _FiltersSheetState extends State<FiltersSheet> {
                     ),
                 ],
                 if (widget.showMapControls) ...[
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 22),
                   const _SectionLabel(
                     'Map range estimate',
                     keyName: 'map-receiver-terrain',
@@ -1427,9 +1426,7 @@ class _MultiChoiceGroup extends StatelessWidget {
             for (final option in options)
               FilterChip(
                 key: ValueKey(
-                  keyFor == null
-                      ? '$keyName-${option.id}'
-                      : keyFor!(option.id),
+                  keyFor == null ? '$keyName-${option.id}' : keyFor!(option.id),
                 ),
                 label: Text(option.label),
                 selected: selected.contains(option.id),
@@ -1455,16 +1452,17 @@ class _SectionLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final base = Theme.of(context).textTheme.titleMedium;
     return Padding(
       key: keyName == null ? null : ValueKey(keyName),
-      padding: const EdgeInsets.only(left: 2, bottom: 8),
+      padding: const EdgeInsets.only(left: 2, bottom: 10),
       child: Text(
         text.toUpperCase(),
-        style: TextStyle(
-          fontSize: 11.5,
-          letterSpacing: 1.4,
-          fontWeight: FontWeight.w700,
-          color: AppTheme.textSecondary,
+        style: (base ?? const TextStyle()).copyWith(
+          fontSize: 14.5,
+          letterSpacing: 0.9,
+          fontWeight: FontWeight.w800,
+          color: AppTheme.textPrimary,
         ),
       ),
     );
