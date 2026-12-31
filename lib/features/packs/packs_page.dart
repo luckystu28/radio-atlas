@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../../app_controller.dart';
 import '../../core/formatters.dart';
+import '../../core/network/connectivity_probe.dart';
+import '../../widgets/metered_download_dialog.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/models/pack_info.dart';
 import '../../widgets/ui_kit.dart';
@@ -31,7 +33,10 @@ class _PacksPageState extends State<PacksPage> {
         : controller.packs
               .where(
                 (p) => p.isCounty
-                    ? matchesWords('${p.countyName}, ${p.stateCode} ${p.stateName}', q)
+                    ? matchesWords(
+                        '${p.countyName}, ${p.stateCode} ${p.stateName}',
+                        q,
+                      )
                     : matchesWords(p.stateName, q),
               )
               .toList();
@@ -40,7 +45,8 @@ class _PacksPageState extends State<PacksPage> {
       appBar: const WaveAppBar(title: 'Offline Packs', showLogo: true),
       body: ListView.builder(
         padding: const EdgeInsets.only(bottom: 24),
-        itemCount: 1 + (noMatches ? 1 : (q.isEmpty ? states.length : matches.length)),
+        itemCount:
+            1 + (noMatches ? 1 : (q.isEmpty ? states.length : matches.length)),
         itemBuilder: (context, i) {
           if (i == 0) return _header(context, controller, states.length);
           if (noMatches) {
@@ -49,7 +55,8 @@ class _PacksPageState extends State<PacksPage> {
               child: EmptyState(
                 icon: Icons.search_off_rounded,
                 title: 'No packs match',
-                message: 'Nothing found for "$_query". Try a county or state name.',
+                message:
+                    'Nothing found for "$_query". Try a county or state name.',
               ),
             );
           }
@@ -57,24 +64,37 @@ class _PacksPageState extends State<PacksPage> {
             return Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
               child: _PackCard(
-                child: _PackTile(key: ValueKey(matches[i - 1].packId), pack: matches[i - 1], showState: true),
+                child: _PackTile(
+                  key: ValueKey(matches[i - 1].packId),
+                  pack: matches[i - 1],
+                  showState: true,
+                ),
               ),
             );
           }
           final packs = states[i - 1];
           final state = packs.first;
           final counties = packs.where((p) => p.isCounty).length;
-          final installed = packs.where((p) => p.isCounty && p.status == PackStatus.installed).length;
+          final installed = packs
+              .where((p) => p.isCounty && p.status == PackStatus.installed)
+              .length;
           return Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
             child: _PackCard(
               child: Theme(
-                data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                data: Theme.of(context)
+                    .copyWith(dividerColor: Colors.transparent),
                 child: ExpansionTile(
                   key: PageStorageKey(state.packId),
-                  tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                  tilePadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 4,
+                  ),
                   leading: _StateBadge(code: state.stateCode),
-                  title: Text(state.stateName, style: const TextStyle(fontWeight: FontWeight.w600)),
+                  title: Text(
+                    state.stateName,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
                   subtitle: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -82,7 +102,10 @@ class _PacksPageState extends State<PacksPage> {
                       Text(
                         '$installed of $counties counties · ${formatCount(state.recordCount)} channels · '
                         '${formatBytes(state.actualBytes + state.tileBytes)}',
-                        style: TextStyle(fontSize: 12.5, color: AppTheme.textSecondary),
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: AppTheme.textSecondary,
+                        ),
                       ),
                       const SizedBox(height: 6),
                       GradientProgressBar(
@@ -93,7 +116,8 @@ class _PacksPageState extends State<PacksPage> {
                   ),
                   children: [
                     const Divider(),
-                    for (final pack in packs) _PackTile(key: ValueKey(pack.packId), pack: pack),
+                    for (final pack in packs)
+                      _PackTile(key: ValueKey(pack.packId), pack: pack),
                     const SizedBox(height: 4),
                   ],
                 ),
@@ -105,7 +129,11 @@ class _PacksPageState extends State<PacksPage> {
     );
   }
 
-  Widget _header(BuildContext context, AppController controller, int stateCount) {
+  Widget _header(
+    BuildContext context,
+    AppController controller,
+    int stateCount,
+  ) {
     final storage = controller.storage;
     final countyTotal = controller.services.counties.length;
     return Column(
@@ -126,14 +154,25 @@ class _PacksPageState extends State<PacksPage> {
                         gradient: AppTheme.accentGradientSoft,
                         borderRadius: BorderRadius.circular(11),
                       ),
-                      child: Icon(Icons.storage_rounded, size: 20, color: AppTheme.teal),
+                      child: Icon(
+                        Icons.storage_rounded,
+                        size: 20,
+                        color: AppTheme.teal,
+                      ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: Text('Storage', style: Theme.of(context).textTheme.titleMedium),
+                      child: Text(
+                        'Storage',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
                     ),
                     Text(
-                      formatBytes(storage.databaseBytes + storage.tileBytes + storage.exportBytes),
+                      formatBytes(
+                        storage.databaseBytes +
+                            storage.tileBytes +
+                            storage.exportBytes,
+                      ),
                       style: AppTheme.mono(size: 14, color: AppTheme.teal),
                     ),
                   ],
@@ -151,13 +190,19 @@ class _PacksPageState extends State<PacksPage> {
                       countyTotal == 0
                           ? ''
                           : '${(storage.installedPacks * 100 / countyTotal).toStringAsFixed(storage.installedPacks == 0 ? 0 : 1)}%',
-                      style: AppTheme.mono(size: 12, weight: FontWeight.w500, color: AppTheme.textSecondary),
+                      style: AppTheme.mono(
+                        size: 12,
+                        weight: FontWeight.w500,
+                        color: AppTheme.textSecondary,
+                      ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 8),
                 GradientProgressBar(
-                  value: countyTotal == 0 ? 0 : storage.installedPacks / countyTotal,
+                  value: countyTotal == 0
+                      ? 0
+                      : storage.installedPacks / countyTotal,
                   height: 8,
                 ),
                 const SizedBox(height: 14),
@@ -165,13 +210,49 @@ class _PacksPageState extends State<PacksPage> {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    _StatPill(icon: Icons.graphic_eq_rounded, label: '${formatCount(storage.frequencyCount)} channels'),
-                    _StatPill(icon: Icons.dns_rounded, label: 'Database ${formatBytes(storage.databaseBytes)}'),
-                    _StatPill(icon: Icons.map_outlined, label: 'Saved map ${formatBytes(storage.tileBytes)}'),
+                    _StatPill(
+                      icon: Icons.graphic_eq_rounded,
+                      label: '${formatCount(storage.frequencyCount)} channels',
+                    ),
+                    _StatPill(
+                      icon: Icons.dns_rounded,
+                      label: 'Database ${formatBytes(storage.databaseBytes)}',
+                    ),
+                    _StatPill(
+                      icon: Icons.map_outlined,
+                      label: 'Saved map ${formatBytes(storage.tileBytes)}',
+                    ),
                     if (storage.exportBytes > 0)
-                      _StatPill(icon: Icons.ios_share_rounded, label: 'Exports ${formatBytes(storage.exportBytes)}'),
+                      _StatPill(
+                        icon: Icons.ios_share_rounded,
+                        label: 'Exports ${formatBytes(storage.exportBytes)}',
+                      ),
                   ],
                 ),
+                if (controller.deferredStates.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    key: const ValueKey('packs-deferred-banner'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppTheme.amber.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: AppTheme.amber.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Text(
+                      'Waiting for Wi-Fi: ${(controller.deferredStates.toList()..sort()).join(', ')}',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: AppTheme.textPrimary,
+                      ),
+                    ),
+                  ),
+                ],
                 if (storage.tileBytes > 0)
                   Align(
                     alignment: Alignment.centerLeft,
@@ -219,7 +300,10 @@ class _StatPill extends StatelessWidget {
           Icon(icon, size: 14, color: AppTheme.textSecondary),
           const SizedBox(width: 6),
           Flexible(
-            child: Text(label, style: TextStyle(fontSize: 12.5, color: AppTheme.textPrimary)),
+            child: Text(
+              label,
+              style: TextStyle(fontSize: 12.5, color: AppTheme.textPrimary),
+            ),
           ),
         ],
       ),
@@ -242,7 +326,14 @@ class _StateBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppTheme.cyan.withValues(alpha: 0.25)),
       ),
-      child: Text(code, style: AppTheme.mono(size: 13, weight: FontWeight.w700, color: AppTheme.teal)),
+      child: Text(
+        code,
+        style: AppTheme.mono(
+          size: 13,
+          weight: FontWeight.w700,
+          color: AppTheme.teal,
+        ),
+      ),
     );
   }
 }
@@ -276,7 +367,9 @@ class _PackTile extends StatelessWidget {
     final installed = pack.status == PackStatus.installed;
     final busy = pack.status == PackStatus.downloading;
     final name = pack.isCounty
-        ? (showState ? '${pack.countyName}, ${pack.stateCode}' : pack.countyName!)
+        ? (showState
+              ? '${pack.countyName}, ${pack.stateCode}'
+              : pack.countyName!)
         : (showState ? '${pack.stateName} (whole state)' : 'Whole state');
     final parts = [
       '${formatCount(pack.recordCount)} channels',
@@ -285,9 +378,19 @@ class _PackTile extends StatelessWidget {
         PackStatus.downloading => 'Saving ${(pack.progress * 100).round()}%',
         PackStatus.paused => 'Paused',
         PackStatus.error => 'Failed: ${pack.error ?? 'unknown error'}',
-        _ => pack.isCounty || pack.actualBytes == 0
-            ? 'Not saved · ${formatBytes(pack.estimatedBytes)}'
-            : 'Partly saved',
+        _ =>
+          pack.isCounty || pack.actualBytes == 0
+              ? () {
+                  final dlBytes =
+                      controller.services.index
+                          .stateByCode(pack.stateCode)
+                          ?.downloadBytes ??
+                      0;
+                  return !pack.isCounty && dlBytes > 0
+                      ? 'Not saved · ${formatBytes(dlBytes)} download'
+                      : 'Not saved · ${formatBytes(pack.estimatedBytes)}';
+                }()
+              : 'Partly saved',
       },
       if (pack.tileBytes > 0) 'map ${formatBytes(pack.tileBytes)}',
       if (installed && pack.error != null) pack.error!,
@@ -322,12 +425,17 @@ class _PackTile extends StatelessWidget {
                   ),
                   child: Icon(statusIcon, size: 20, color: statusColor),
                 ),
-          title: Text(name, style: const TextStyle(fontWeight: FontWeight.w500)),
+          title: Text(
+            name,
+            style: const TextStyle(fontWeight: FontWeight.w500),
+          ),
           subtitle: Text(
             parts.join(' · '),
             style: TextStyle(
               fontSize: 12.5,
-              color: pack.status == PackStatus.error ? AppTheme.danger : AppTheme.textSecondary,
+              color: pack.status == PackStatus.error
+                  ? AppTheme.danger
+                  : AppTheme.textSecondary,
             ),
           ),
           trailing: Row(
@@ -343,11 +451,13 @@ class _PackTile extends StatelessWidget {
                 IconButton(
                   tooltip: 'Save for offline',
                   icon: Icon(Icons.download_rounded, color: AppTheme.cyan),
-                  onPressed: () => controller.installPack(pack.packId),
+                  onPressed: () => _handleInstall(context, controller, name),
                 )
               else
                 IconButton(
-                  tooltip: pack.tileBytes > 0 ? 'Update saved map' : 'Save map for offline',
+                  tooltip: pack.tileBytes > 0
+                      ? 'Update saved map'
+                      : 'Save map for offline',
                   icon: Icon(
                     pack.tileBytes > 0 ? Icons.map_rounded : Icons.map_outlined,
                     color: pack.tileBytes > 0 ? AppTheme.accent : null,
@@ -356,7 +466,8 @@ class _PackTile extends StatelessWidget {
                       ? null
                       : () => controller.installPack(pack.packId),
                 ),
-              if (!busy && (installed || (!pack.isCounty && pack.actualBytes > 0)))
+              if (!busy &&
+                  (installed || (!pack.isCounty && pack.actualBytes > 0)))
                 IconButton(
                   tooltip: 'Remove from device',
                   icon: const Icon(Icons.delete_outline_rounded),
@@ -374,18 +485,76 @@ class _PackTile extends StatelessWidget {
     );
   }
 
-  Future<void> _confirmDelete(BuildContext context, AppController controller, String name) async {
+  Future<void> _handleInstall(
+    BuildContext context,
+    AppController controller,
+    String name,
+  ) async {
+    final dlBytes =
+        controller.services.index.stateByCode(pack.stateCode)?.downloadBytes ??
+        0;
+    final cached = await controller.services.downloader.readCachedState(
+      pack.stateCode,
+    );
+    if (!context.mounted) return;
+    if (cached == null && dlBytes > 0 && !controller.strictOffline) {
+      final status = await controller.checkNetworkStatus();
+      if (!context.mounted) return;
+      if (CatalogDownloadPolicy.needsMeteredWarning(
+        downloadBytes: dlBytes,
+        status: status,
+      )) {
+        final choice = await showMeteredDownloadDialog(
+          context,
+          downloadBytes: dlBytes,
+          status: status,
+          itemLabel: name,
+        );
+        if (!context.mounted) return;
+        if (choice == MeteredDownloadChoice.cancel || choice == null) return;
+        if (choice == MeteredDownloadChoice.deferToWifi) {
+          await controller.deferStatesToWifi([pack.stateCode]);
+          return;
+        }
+      }
+    }
+    await controller.installPack(pack.packId);
+  }
+
+  Future<void> _confirmDelete(
+    BuildContext context,
+    AppController controller,
+    String name,
+  ) async {
+    final favs = pack.isCounty
+        ? 0
+        : controller.services.db.favoriteCountInState(pack.stateCode);
     final yes = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
         title: Text('Remove $name?'),
-        content: const Text('You can save it again at any time, even without a connection.'),
+        content: Text(
+          favs > 0
+              ? 'Your $favs favorited ${favs == 1 ? 'channel' : 'channels'} in ${pack.stateName} will be kept. You can download this state again anytime.'
+              : 'You can download this state again anytime.',
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Remove')),
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Remove'),
+          ),
         ],
       ),
     );
-    if (yes == true) await controller.deletePack(pack.packId);
+    if (yes == true) {
+      await controller.deletePack(
+        pack.packId,
+        preserveFavorites: !pack.isCounty,
+      );
+    }
   }
 }

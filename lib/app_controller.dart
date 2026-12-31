@@ -7,13 +7,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_services.dart';
 import 'core/geo/geo_math.dart';
+import 'core/network/connectivity_probe.dart';
 import 'core/theme/app_theme.dart';
 import 'core/rf/propagation.dart';
 import 'core/rf/receiver_profile.dart';
 import 'data/importers/csv_importer.dart';
 import 'data/importers/json_importer.dart';
 import 'data/importers/sqlite_importer.dart';
+import 'data/catalog/bundled_catalog.dart';
+import 'data/catalog/catalog_seeder.dart';
 import 'data/catalog/catalog_update_service.dart';
+import 'data/catalog/state_pack_downloader.dart';
 import 'data/db/app_database.dart';
 import 'data/db/city_query.dart';
 import 'data/models/frequency_record.dart';
@@ -49,6 +53,15 @@ class AppController extends ChangeNotifier {
   String? lastExportPath;
   CatalogUpdateResult? lastCatalogUpdate;
   bool catalogUpdateBusy = false;
+  CatalogAutoUpdateMode autoUpdateMode = CatalogAutoUpdateMode.wifiOnly;
+  Set<String> loadedStates = const {};
+  Set<String> deferredStates = const {};
+  bool deferredCatalogUpdate = false;
+  String? restoredFilterNotice;
+
+  static const autoUpdateModeKey = 'catalog_auto_update_mode';
+  static const deferredStatesKey = 'deferred_catalog_states';
+  static const deferredUpdateKey = 'deferred_catalog_update';
 
   GeoPoint get observer =>
       droppedPin ?? userLocation ?? const GeoPoint(39.8283, -98.5795);
@@ -77,7 +90,8 @@ class AppController extends ChangeNotifier {
   static bool debugPersistenceInTests = false;
 
   static bool get _persistenceAllowed =>
-      debugPersistenceInTests || !Platform.environment.containsKey('FLUTTER_TEST');
+      debugPersistenceInTests ||
+      !Platform.environment.containsKey('FLUTTER_TEST');
 
   Future<void> init() async {
     SharedPreferences? prefs;
@@ -90,9 +104,17 @@ class AppController extends ChangeNotifier {
         prefs.getString('brightness_pref'),
       );
       rememberLastView = prefs.getBool(rememberLastViewKey) ?? true;
+      autoUpdateMode = CatalogAutoUpdateMode.fromStorage(
+        prefs.getString(autoUpdateModeKey),
+      );
+      deferredStates = (prefs.getStringList(deferredStatesKey) ?? const [])
+          .map((s) => s.toUpperCase())
+          .toSet();
+      deferredCatalogUpdate = prefs.getBool(deferredUpdateKey) ?? false;
     } catch (_) {
       strictOffline = false;
     }
+    loadedStates = services.db.loadedStates().toSet();
     applyTheme();
     services.networkGate.strictOffline = strictOffline;
     // Apply the saved view once, before the first query and first build.
@@ -110,9 +132,17 @@ class AppController extends ChangeNotifier {
     await refresh();
     packs = services.packManager.catalog();
     storage = services.packManager.storageBreakdown();
-    // Offline-first freshness: fire-and-forget; Strict Offline Mode no-ops.
-    // ignore: unawaited_futures
-    checkCatalogUpdate();
+    if (!services.needsFirstLaunchSetup) {
+      // Offline-first freshness: fire-and-forget; respects Strict Offline and
+      // autoUpdateMode (never downloads in background on mobile unless allowed).
+      // ignore: unawaited_futures
+      _runDeferredWifiWorkAndUpdate();
+    }
+  }
+
+  Future<void> _runDeferredWifiWorkAndUpdate() async {
+    await processDeferredWifiDownloads();
+    await checkCatalogUpdate();
   }
 
   void _restoreLastView(SharedPreferences prefs) {
@@ -128,7 +158,32 @@ class AppController extends ChangeNotifier {
       countyState: (fips) => services.index.byFips[fips]?.stateCode,
     );
     if (saved == null) return;
-    filter = saved.filter;
+    var restored = saved.filter;
+    if (loadedStates.isNotEmpty && restored.stateCodes.isNotEmpty) {
+      final keptStates = restored.stateCodes
+          .where(loadedStates.contains)
+          .toList();
+      final dropped = restored.stateCodes
+          .where((s) => !loadedStates.contains(s))
+          .toList();
+      if (dropped.isNotEmpty) {
+        final keptCounties = restored.countyFipsList
+            .where(
+              (fips) =>
+                  loadedStates.contains(services.index.byFips[fips]?.stateCode),
+            )
+            .toList();
+        restored = restored.copyWith(
+          stateCodes: keptStates,
+          clearState: keptStates.isEmpty,
+          countyFipsList: keptCounties,
+          clearCounty: keptCounties.isEmpty,
+        );
+        restoredFilterNotice =
+            'Removed unloaded state${dropped.length == 1 ? '' : 's'} from saved filter: ${dropped.join(', ')}';
+      }
+    }
+    filter = restored;
     lastTab = saved.tab;
     receiver = ReceiverProfile.byKind(saved.receiver);
     terrain = saved.terrain;
@@ -140,7 +195,6 @@ class AppController extends ChangeNotifier {
     }
     exploreScroll = saved.exploreScroll;
   }
-
 
   void setLastTab(int index) {
     if (index == lastTab ||
@@ -438,10 +492,7 @@ class AppController extends ChangeNotifier {
 
   /// Single-region selection kept for existing callers.
   void setRegion({String? stateCode, String? countyFips}) {
-    setRegions(
-      stateCodes: [?stateCode],
-      countyFips: [?countyFips],
-    );
+    setRegions(stateCodes: [?stateCode], countyFips: [?countyFips]);
   }
 
   /// Replaces the selected states and counties. Counties outside the selected
@@ -574,10 +625,14 @@ class AppController extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Map<String, int> countyCounts() => _countyCounts ??= services.db.countsByCounty(filter);
+  Map<String, int> countyCounts() =>
+      _countyCounts ??= services.db.countsByCounty(filter);
 
   List<SiteGroup> sitesIn(GeoBounds view) {
-    final sites = services.db.sites(view, filter.copyWith(includeNationwide: false));
+    final sites = services.db.sites(
+      view,
+      filter.copyWith(includeNationwide: false),
+    );
     if (!filter.receivableOnly) return sites;
     return [
       for (final site in sites)
@@ -616,11 +671,148 @@ class AppController extends ChangeNotifier {
 
   // --- packs ----------------------------------------------------------------
 
+  Future<void> setAutoUpdateMode(CatalogAutoUpdateMode mode) async {
+    if (autoUpdateMode == mode) return;
+    autoUpdateMode = mode;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(autoUpdateModeKey, mode.storageValue);
+    } catch (_) {}
+  }
+
+  Future<void> deferStatesToWifi(Iterable<String> codes) async {
+    deferredStates = {...deferredStates, ...codes.map((c) => c.toUpperCase())};
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(
+        deferredStatesKey,
+        deferredStates.toList()..sort(),
+      );
+    } catch (_) {}
+  }
+
+  Future<void> deferCatalogUpdateToWifi() async {
+    deferredCatalogUpdate = true;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(deferredUpdateKey, true);
+    } catch (_) {}
+  }
+
+  void dismissRestoredFilterNotice() {
+    if (restoredFilterNotice == null) return;
+    restoredFilterNotice = null;
+    notifyListeners();
+  }
+
+  Future<NetworkStatus> checkNetworkStatus() =>
+      services.connectivityProbe.check();
+
+  /// Runs any downloads previously deferred to Wi-Fi once on unmetered Wi-Fi.
+  Future<void> processDeferredWifiDownloads() async {
+    if (strictOffline) return;
+    if (deferredStates.isEmpty && !deferredCatalogUpdate) return;
+    final status = await services.connectivityProbe.check();
+    if (!status.isOnline || status.isMobileOrMetered) return;
+
+    if (deferredStates.isNotEmpty) {
+      final toInstall = deferredStates.toList()..sort();
+      try {
+        for (final code in toInstall) {
+          await installPack('state-$code');
+        }
+        deferredStates = const {};
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.remove(deferredStatesKey);
+        } catch (_) {}
+        notifyListeners();
+      } catch (_) {}
+    }
+
+    if (deferredCatalogUpdate) {
+      final res = await checkCatalogUpdate(manual: true);
+      if (res.outcome == CatalogUpdateOutcome.updated ||
+          res.outcome == CatalogUpdateOutcome.upToDate) {
+        deferredCatalogUpdate = false;
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setBool(deferredUpdateKey, false);
+        } catch (_) {}
+        notifyListeners();
+      }
+    }
+  }
+
+  /// Completes first-launch setup by downloading [stateCodes] (or continuing
+  /// with nationwide-only if empty) and seeding the local SQLite database.
+  Future<void> completeFirstLaunchSetup(
+    List<String> stateCodes, {
+    CatalogManifest? manifest,
+    void Function(CatalogDownloadProgress progress)? onDownloadProgress,
+    void Function(SeedProgress progress)? onSeedProgress,
+  }) async {
+    final normalized =
+        stateCodes
+            .map((c) => c.toUpperCase())
+            .where((c) => c != nationwideState)
+            .toSet()
+            .toList()
+          ..sort();
+
+    if (normalized.isEmpty) {
+      await CatalogSeeder.seedSelectedStates(
+        services.db,
+        services.index,
+        const [],
+        services.loadState,
+        onProgress: onSeedProgress,
+      );
+    } else {
+      final resolvedManifest =
+          manifest ?? await services.downloader.fetchManifest();
+      final files = await services.downloader.downloadStates(
+        normalized,
+        manifest: resolvedManifest,
+        index: services.index,
+        onProgress: onDownloadProgress,
+      );
+      await CatalogSeeder.seedSelectedStates(
+        services.db,
+        services.index,
+        normalized,
+        (code) async {
+          final upper = code.toUpperCase();
+          if (upper == nationwideState) return services.loadState(upper);
+          final file = files[upper];
+          if (file != null && file.existsSync()) return file.readAsBytesSync();
+          return services.loadState(upper);
+        },
+        versionOverride: resolvedManifest.version,
+        onProgress: onSeedProgress,
+      );
+      for (final code in normalized) {
+        final sha = resolvedManifest.states[code]?.sha256;
+        if (sha != null && sha.isNotEmpty) {
+          services.db.setMeta('state_sha_$code', sha);
+        }
+      }
+    }
+    loadedStates = services.db.loadedStates().toSet();
+    packs = services.packManager.catalog();
+    storage = services.packManager.storageBreakdown();
+    await refresh();
+    notifyListeners();
+  }
+
   Future<void> installPack(String packId) async {
     var last = DateTime.fromMillisecondsSinceEpoch(0);
     await services.packManager.installPack(
       packId,
-      downloadTiles: !strictOffline,
+      downloadTiles: !strictOffline && !services.usePlaceholderTiles,
       onProgress: (_) {
         // Rebuilding the list of 3,000+ packs is not free, so pace it.
         final now = DateTime.now();
@@ -630,6 +822,7 @@ class AppController extends ChangeNotifier {
         notifyListeners();
       },
     );
+    loadedStates = services.db.loadedStates().toSet();
     packs = services.packManager.catalog();
     storage = services.packManager.storageBreakdown();
     await refresh();
@@ -640,8 +833,34 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> deletePack(String packId) async {
-    await services.packManager.deletePack(packId);
+  Future<void> deletePack(
+    String packId, {
+    bool preserveFavorites = false,
+  }) async {
+    await services.packManager.deletePack(
+      packId,
+      preserveFavorites: preserveFavorites,
+    );
+    loadedStates = services.db.loadedStates().toSet();
+    if (packId.startsWith('state-')) {
+      final removedState = packId.substring(6).toUpperCase();
+      if (filter.stateCodes.contains(removedState)) {
+        final nextStates = filter.stateCodes
+            .where((s) => s != removedState)
+            .toList();
+        final nextCounties = filter.countyFipsList
+            .where(
+              (fips) => services.index.byFips[fips]?.stateCode != removedState,
+            )
+            .toList();
+        filter = filter.copyWith(
+          stateCodes: nextStates,
+          clearState: nextStates.isEmpty,
+          countyFipsList: nextCounties,
+          clearCounty: nextCounties.isEmpty,
+        );
+      }
+    }
     packs = services.packManager.catalog();
     storage = services.packManager.storageBreakdown();
     await refresh();
@@ -681,19 +900,11 @@ class AppController extends ChangeNotifier {
         );
       case PresetSourceKind.receivable:
         return services.db.queryAll(
-          filter.copyWith(
-            receivableOnly: true,
-            origin: observer,
-            limit: 5000,
-          ),
+          filter.copyWith(receivableOnly: true, origin: observer, limit: 5000),
         );
       case PresetSourceKind.repeaters:
         return services.db.queryAll(
-          filter.copyWith(
-            repeatersOnly: true,
-            origin: observer,
-            limit: 5000,
-          ),
+          filter.copyWith(repeatersOnly: true, origin: observer, limit: 5000),
         );
       case PresetSourceKind.state:
         return services.db.queryAll(
@@ -741,13 +952,45 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Background catalog freshness check. No-ops when Strict Offline Mode is on.
-  Future<CatalogUpdateResult> checkCatalogUpdate({bool manual = false}) async {
+  CatalogUpdateService _buildUpdateService() => CatalogUpdateService(
+    db: services.db,
+    networkGate: services.networkGate,
+    rootDir: services.rootDir,
+    index: services.index,
+    manifestUrl: services.downloader.manifestUrl,
+    httpClient: services.downloader.httpClient,
+    trustedPackOrigins: services.downloader.trustedPackOrigins,
+    trustedRedirectHosts: services.downloader.trustedRedirectHosts,
+    connectivityProbe: services.connectivityProbe,
+    autoUpdateMode: autoUpdateMode,
+    onDbReopened: (path) {
+      final reopened = AppDatabase.openFile(path);
+      services.replaceDatabase(reopened);
+      return reopened;
+    },
+  );
+
+  /// Fetches manifest & returns pending update size without downloading packs.
+  Future<PendingCatalogUpdate?> inspectCatalogUpdate() async {
+    if (strictOffline) return null;
+    try {
+      return await _buildUpdateService().inspectUpdate();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Catalog freshness check. No-ops when Strict Offline Mode is on, and in
+  /// background mode respects [autoUpdateMode] + [services.connectivityProbe].
+  Future<CatalogUpdateResult> checkCatalogUpdate({
+    bool manual = false,
+    CatalogManifest? prefetchedManifest,
+  }) async {
     if (strictOffline) {
       final blocked = CatalogUpdateResult(
         outcome: CatalogUpdateOutcome.blockedOffline,
         localVersion: services.db.getMeta('catalog_version'),
-        message: 'Strict Offline Mode',
+        message: 'Blocked by Strict Offline Mode',
       );
       lastCatalogUpdate = blocked;
       notifyListeners();
@@ -755,24 +998,22 @@ class AppController extends ChangeNotifier {
     }
     catalogUpdateBusy = true;
     notifyListeners();
-    final service = CatalogUpdateService(
-      db: services.db,
-      networkGate: services.networkGate,
-      rootDir: services.rootDir,
-      onDbReopened: (path) {
-        final reopened = AppDatabase.openFile(path);
-        services.replaceDatabase(reopened);
-        return reopened;
-      },
-    );
-    final result = await service.checkInBackground();
+    final service = _buildUpdateService();
+    final result = manual
+        ? await service.checkAndApply(
+            manual: true,
+            prefetchedManifest: prefetchedManifest,
+          )
+        : await service.checkInBackground();
     lastCatalogUpdate = result;
     catalogUpdateBusy = false;
     if (result.didUpdate) {
+      loadedStates = services.db.loadedStates().toSet();
+      packs = services.packManager.catalog();
+      storage = services.packManager.storageBreakdown();
       await refresh();
     }
     notifyListeners();
     return result;
   }
-
 }

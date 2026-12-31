@@ -12,6 +12,7 @@ class RegionChoice {
     required this.title,
     required this.count,
     this.group,
+    this.subtitle,
   });
   final String id;
   final String title;
@@ -19,6 +20,9 @@ class RegionChoice {
 
   /// Optional group heading, such as the state a county belongs to.
   final String? group;
+
+  /// Optional secondary caption, e.g. 'Not downloaded'.
+  final String? subtitle;
 }
 
 /// Searchable checkbox list with Select all, Clear and Done.
@@ -100,6 +104,12 @@ class _MultiPickSheetState extends State<MultiPickSheet> {
           key: ValueKey('pick-${item.id}'),
           leading: Checkbox(value: checked, onChanged: (_) => toggle()),
           title: Text(item.title),
+          subtitle: item.subtitle == null
+              ? null
+              : Text(
+                  item.subtitle!,
+                  style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
+                ),
           trailing: Text(
             formatCount(item.count),
             style: AppTheme.mono(
@@ -221,14 +231,29 @@ Future<void> _showMulti(BuildContext context, Widget sheet) {
 
 /// Opens the searchable multi-select state list.
 Future<void> pickStateRegion(BuildContext context, AppController controller) {
+  final loaded = controller.loadedStates;
+  final states = [
+    ...controller.services.states.where(
+      (s) => loaded.isEmpty || loaded.contains(s.code),
+    ),
+    if (loaded.isNotEmpty)
+      ...controller.services.states.where((s) => !loaded.contains(s.code)),
+  ];
   return _showMulti(
     context,
     MultiPickSheet(
       title: 'States',
       selected: controller.filter.states.toSet(),
       items: [
-        for (final s in controller.services.states)
-          RegionChoice(id: s.code, title: s.name, count: s.recordCount),
+        for (final s in states)
+          RegionChoice(
+            id: s.code,
+            title: s.name,
+            count: s.recordCount,
+            subtitle: loaded.isNotEmpty && !loaded.contains(s.code)
+                ? 'Not downloaded'
+                : null,
+          ),
       ],
       // Clearing every state also clears its counties. Choosing a county
       // first (with no state) still goes through the county picker.

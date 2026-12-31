@@ -6,7 +6,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../app_controller.dart';
+import '../../core/formatters.dart';
+import '../../core/network/connectivity_probe.dart';
 import '../../core/theme/app_theme.dart';
+import '../../widgets/metered_download_dialog.dart';
 import '../../widgets/ui_kit.dart';
 import '../../widgets/wave_background.dart';
 import '../presets/presets_page.dart';
@@ -22,6 +25,61 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<SettingsPage> {
   String? _status;
   bool _failed = false;
+
+  Future<void> _checkCatalogNow(AppController controller) async {
+    if (controller.strictOffline) {
+      await controller.checkCatalogUpdate(manual: true);
+      return;
+    }
+    final status = await controller.checkNetworkStatus();
+    if (!mounted) return;
+    if (!status.isOnline) {
+      setState(() {
+        _failed = true;
+        _status = 'No internet connection for catalog update check.';
+      });
+      return;
+    }
+    final pending = await controller.inspectCatalogUpdate();
+    if (!mounted) return;
+    if (pending == null) {
+      await controller.checkCatalogUpdate(manual: true);
+      return;
+    }
+    if (pending.isUpToDate) {
+      await controller.checkCatalogUpdate(
+        manual: true,
+        prefetchedManifest: pending.manifest,
+      );
+      return;
+    }
+    if (CatalogDownloadPolicy.needsMeteredWarning(
+      downloadBytes: pending.downloadBytes,
+      status: status,
+    )) {
+      final choice = await showMeteredDownloadDialog(
+        context,
+        downloadBytes: pending.downloadBytes,
+        status: status,
+        itemLabel: 'catalog update (${pending.manifest.version})',
+      );
+      if (!mounted) return;
+      if (choice == MeteredDownloadChoice.cancel || choice == null) return;
+      if (choice == MeteredDownloadChoice.deferToWifi) {
+        await controller.deferCatalogUpdateToWifi();
+        setState(() {
+          _failed = false;
+          _status =
+              'Catalog update (${formatBytes(pending.downloadBytes)}) deferred until Wi-Fi is available.';
+        });
+        return;
+      }
+    }
+    await controller.checkCatalogUpdate(
+      manual: true,
+      prefetchedManifest: pending.manifest,
+    );
+  }
 
   Future<void> _import() async {
     final file = await FilePicker.pickFile(
@@ -202,6 +260,52 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ),
                 const Divider(),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Automatic catalog updates',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Updates only your downloaded states. Never downloads in the background on mobile data unless allowed.',
+                        style: TextStyle(
+                          color: AppTheme.textSecondary,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        child: SegmentedButton<CatalogAutoUpdateMode>(
+                          key: const ValueKey('settings-auto-update-mode'),
+                          showSelectedIcon: false,
+                          segments: [
+                            for (final mode in CatalogAutoUpdateMode.values)
+                              ButtonSegment(
+                                value: mode,
+                                label: Text(
+                                  mode == CatalogAutoUpdateMode.wifiAndMobile
+                                      ? 'Wi-Fi + mobile'
+                                      : mode.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textScaler: MediaQuery.textScalerOf(context)
+                                      .clamp(maxScaleFactor: 1.15),
+                                ),
+                              ),
+                          ],
+                          selected: {controller.autoUpdateMode},
+                          onSelectionChanged: (values) =>
+                              controller.setAutoUpdateMode(values.first),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
                 ListTile(
                   key: const ValueKey('check-catalog-updates'),
                   leading: _IconBadge(
@@ -210,14 +314,16 @@ class _SettingsPageState extends State<SettingsPage> {
                     small: true,
                   ),
                   title: const Text(
-                    'Check for catalog updates',
+                    'Check now',
                     style: TextStyle(fontWeight: FontWeight.w600),
                   ),
                   subtitle: Text(
                     controller.catalogUpdateBusy
                         ? 'Checking…'
+                        : controller.deferredCatalogUpdate
+                        ? 'Update deferred until Wi-Fi is available'
                         : (controller.lastCatalogUpdate?.message ??
-                              'Downloads newer offline catalogs when online'),
+                              'Check for newer offline catalog updates now'),
                     style: TextStyle(
                       color: AppTheme.textSecondary,
                       fontSize: 12.5,
@@ -232,7 +338,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       : Icon(Icons.refresh_rounded, color: AppTheme.teal),
                   onTap: controller.catalogUpdateBusy
                       ? null
-                      : () => controller.checkCatalogUpdate(manual: true),
+                      : () => _checkCatalogNow(controller),
                 ),
                 const Divider(height: 1),
                 ListTile(

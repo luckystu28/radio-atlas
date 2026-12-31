@@ -54,8 +54,169 @@ class CatalogSeeder {
           onProgress?.call(SeedProgress(0.55 + 0.45 * fraction, label)),
     );
     db.markCatalogInstalled(index, onlyStates: onlyStates);
+    db.setLoadedStates(onlyStates ?? index.states.map((s) => s.code));
     db.setMeta(versionKey, index.version);
+    db.setMeta(setupCompleteKey, '1');
     onProgress?.call(const SeedProgress(1, 'Ready'));
+    return inserted;
+  }
+
+  static const setupCompleteKey = 'setup_complete';
+
+  /// Seeds only nationwide channels (US.bin) for fresh installs before or
+  /// instead of downloading state packs. Does not mark setup complete.
+  static Future<int> seedNationwideOnly(
+    AppDatabase db,
+    CatalogIndex index,
+    StateBytesLoader loadState,
+  ) async {
+    final existingUs =
+        db.raw
+                .select(
+                  "SELECT COUNT(*) AS n FROM frequencies WHERE state_code = 'US'",
+                )
+                .first['n']
+            as int;
+    if (existingUs > 0) return 0;
+    final reader = StatePackReader(
+      await loadState(nationwideState),
+      stateCode: nationwideState,
+      counties: index.packOrder(nationwideState),
+      services: index.services,
+      sources: index.sources,
+    );
+    final rows = <dynamic>[];
+    var inserted = 0;
+    reader.read((r) {
+      rows.add(r);
+      if (rows.length >= 250) {
+        inserted += db.insertFrequencies(rows.cast());
+        rows.clear();
+      }
+    });
+    if (rows.isNotEmpty) {
+      inserted += db.insertFrequencies(rows.cast());
+    }
+    return inserted;
+  }
+
+  /// Seeds nationwide channels (if absent) plus [stateCodes], marks those
+  /// states installed, and records them in loaded_states.
+  static Future<int> seedSelectedStates(
+    AppDatabase db,
+    CatalogIndex index,
+    List<String> stateCodes,
+    StateBytesLoader loadState, {
+    String? versionOverride,
+    void Function(SeedProgress progress)? onProgress,
+  }) async {
+    final normalized =
+        stateCodes
+            .map((c) => c.toUpperCase())
+            .where((c) => c != nationwideState)
+            .toSet()
+            .toList()
+          ..sort();
+
+    if (normalized.isEmpty) {
+      final n = await seedNationwideOnly(db, index, loadState);
+      db.setLoadedStates(const []);
+      db.setMeta(versionKey, versionOverride ?? index.version);
+      db.setMeta(setupCompleteKey, '1');
+      onProgress?.call(const SeedProgress(1, 'Ready'));
+      return n;
+    }
+
+    final codes = [nationwideState, ...normalized];
+    db.beginBulkLoad();
+    var inserted = 0;
+    for (var i = 0; i < codes.length; i++) {
+      final code = codes[i];
+      final reader = StatePackReader(
+        await loadState(code),
+        stateCode: code,
+        counties: index.packOrder(code),
+        services: index.services,
+        sources: index.sources,
+      );
+      inserted += db.bulkInsert(reader.read);
+      onProgress?.call(
+        SeedProgress(
+          0.55 * (i + 1) / codes.length,
+          'Installing states: ${i + 1} of ${codes.length}',
+        ),
+      );
+    }
+    db.endBulkLoad(
+      onStep: (fraction, label) =>
+          onProgress?.call(SeedProgress(0.55 + 0.45 * fraction, label)),
+    );
+    db.markCatalogInstalled(index, onlyStates: normalized);
+    db.setLoadedStates(normalized);
+    db.setMeta(versionKey, versionOverride ?? index.version);
+    db.setMeta(setupCompleteKey, '1');
+    onProgress?.call(const SeedProgress(1, 'Ready'));
+    return inserted;
+  }
+
+  /// Replaces only [stateCodes] in [db], preserving favorites, imported rows,
+  /// and all other loaded states.
+  static Future<int> replaceStatesInPlace(
+    AppDatabase db,
+    CatalogIndex index,
+    List<String> stateCodes,
+    StateBytesLoader loadState, {
+    String? versionOverride,
+  }) async {
+    final normalized =
+        stateCodes
+            .map((c) => c.toUpperCase())
+            .where((c) => c != nationwideState)
+            .toSet()
+            .toList()
+          ..sort();
+    var inserted = 0;
+    for (final code in normalized) {
+      final favRows = db.raw
+          .select(
+            'SELECT callsign, frequency_hz, county_fips FROM frequencies WHERE state_code = ? AND is_favorite = 1',
+            [code],
+          )
+          .map(
+            (r) => (
+              r['callsign'] as String? ?? '',
+              (r['frequency_hz'] as num).toDouble(),
+              r['county_fips'] as String? ?? '',
+            ),
+          )
+          .toSet();
+      db.deleteStateCatalogRows(code, preserveFavorites: false);
+      final reader = StatePackReader(
+        await loadState(code),
+        stateCode: code,
+        counties: index.packOrder(code),
+        services: index.services,
+        sources: index.sources,
+      );
+      final batch = <dynamic>[];
+      reader.read((r) {
+        final fav = favRows.contains((r.callsign, r.frequencyHz, r.countyFips));
+        batch.add(fav ? r.copyWith(isFavorite: true) : r);
+        if (batch.length >= 400) {
+          inserted += db.insertFrequencies(batch.cast());
+          batch.clear();
+        }
+      });
+      if (batch.isNotEmpty) {
+        inserted += db.insertFrequencies(batch.cast());
+      }
+      db.markCatalogInstalled(index, onlyStates: [code]);
+    }
+    final existing = db.loadedStates().toSet()..addAll(normalized);
+    db.setLoadedStates(existing);
+    if (versionOverride != null && versionOverride.isNotEmpty) {
+      db.setMeta(versionKey, versionOverride);
+    }
     return inserted;
   }
 
@@ -104,18 +265,13 @@ class CatalogSeeder {
     final incoming = StreamIterator(inbox);
     final db = AppDatabase.openFile(path);
     try {
-      await seed(
-        db,
-        CatalogIndex.parse(indexJson),
-        (code) async {
-          out.send(code);
-          await incoming.moveNext();
-          return (incoming.current as TransferableTypedData)
-              .materialize()
-              .asUint8List();
-        },
-        onProgress: (p) => out.send((p.fraction, p.message)),
-      );
+      await seed(db, CatalogIndex.parse(indexJson), (code) async {
+        out.send(code);
+        await incoming.moveNext();
+        return (incoming.current as TransferableTypedData)
+            .materialize()
+            .asUint8List();
+      }, onProgress: (p) => out.send((p.fraction, p.message)));
     } finally {
       db.close();
       inbox.close();
