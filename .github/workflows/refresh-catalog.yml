@@ -89,14 +89,23 @@ jobs:
           python tools/catalog/uls_extract.py "$DATA/uls/lm" "$DATA/lm.pkl"
           python tools/catalog/uls_extract.py "$DATA/uls/coast" "$DATA/coast.pkl"
 
+      - name: Cache USGS 3DEP elevation overviews
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/usgs-3dep-cache
+          key: usgs-3dep-z16-v1-${{ hashFiles('tools/catalog/usgs_haat.py') }}
+          restore-keys: |
+            usgs-3dep-z16-v1-
+
       - name: Rebuild catalog
         env:
           DATA: ${{ runner.temp }}/radio-atlas-data
           OUT: ${{ runner.temp }}/catalog-out
+          ELEV_CACHE: ${{ runner.temp }}/usgs-3dep-cache
         run: |
           set -euo pipefail
-          mkdir -p "$OUT"
-          python tools/catalog/build_catalog.py --data "$DATA" --out "$OUT"
+          mkdir -p "$OUT" "$ELEV_CACHE"
+          python tools/catalog/build_catalog.py --data "$DATA" --out "$OUT" --elevation-cache "$ELEV_CACHE"
           test -f "$OUT/catalog.json"
 
       - name: Build per-state packs + compatibility zip + manifest

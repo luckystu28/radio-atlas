@@ -11,6 +11,7 @@ import '../db/app_database.dart';
 import '../importers/sqlite_importer.dart';
 import '../models/frequency_record.dart';
 import '../models/pack_info.dart';
+import 'pack_install_background.dart';
 import 'tile_cache.dart';
 
 /// Installs and removes counties. A state pack is all of its counties.
@@ -35,6 +36,7 @@ class PackManager {
 
   final Map<String, bool> _paused = {};
   final Map<String, PackInfo> _active = {};
+  final Map<String, PackInstallRun> _runs = {};
 
   Directory get packsDir => Directory(p.join(rootDir.path, 'packs'));
 
@@ -161,42 +163,78 @@ class PackManager {
           (r) => byCounty.putIfAbsent(r.countyFips, () => []).add(r),
           onlyFips: refs.length == 1 ? refs.first.countyFips : null,
         );
-        for (var i = 0; i < wanted.length; i++) {
-          final ref = wanted[i];
-          final rows = byCounty[ref.countyFips] ?? const <FrequencyRecord>[];
-          db.deletePackRecords(ref.packId);
-          for (var at = 0; at < rows.length || at == 0; at += 250) {
-            if (_paused[packId] == true) {
-              // Half a county is worse than none, so back it out.
-              db.deletePackRecords(ref.packId);
-              return finish(info.copyWith(status: PackStatus.paused));
-            }
-            db.insertFrequencies(rows.skip(at).take(250).toList());
-            emit(
-              info.copyWith(
-                status: PackStatus.downloading,
-                progress:
-                    0.05 + 0.6 * (i + at / (rows.length + 1)) / wanted.length,
-              ),
-            );
-            await Future<void>.delayed(Duration.zero);
-          }
-          db.upsertPack(
-            PackInfo(
-              packId: ref.packId,
-              stateCode: ref.stateCode,
-              stateName: ref.stateCode,
-              countyFips: ref.countyFips,
-              countyName: ref.name,
-              version: index.version,
-              recordCount: rows.length,
-              actualBytes: rows.length * db.bytesPerRecord,
-              tileBytes: db.packById(ref.packId)?.tileBytes ?? 0,
-              status: PackStatus.installed,
-              progress: 1,
-              updatedAt: DateTime.now().toUtc(),
+        final dbPath = db.path;
+        if (dbPath != null) {
+          // Decode and insert on a background isolate so the Offline tab stays
+          // responsive. Progress and pause are relayed over ports.
+          final run = await PackInstallBackground.start(
+            dbPath: dbPath,
+            bytes: bytes,
+            stateCode: stateCode,
+            counties: index.packOrder(stateCode),
+            services: index.services,
+            sources: index.sources,
+            wanted: [
+              for (final ref in wanted)
+                PackCountyJob(
+                  packId: ref.packId,
+                  stateCode: ref.stateCode,
+                  countyFips: ref.countyFips,
+                  name: ref.name,
+                ),
+            ],
+            version: index.version,
+            bytesPerRecord: db.bytesPerRecord,
+            pauseBeforeStart: _paused[packId] == true,
+            onProgress: (fraction) => emit(
+              info.copyWith(status: PackStatus.downloading, progress: fraction),
             ),
           );
+          _runs[packId] = run;
+          final paused = await run.done;
+          _runs.remove(packId);
+          if (paused) {
+            return finish(info.copyWith(status: PackStatus.paused));
+          }
+        } else {
+          // In-memory databases (tests) cannot be opened from another isolate.
+          for (var i = 0; i < wanted.length; i++) {
+            final ref = wanted[i];
+            final rows = byCounty[ref.countyFips] ?? const <FrequencyRecord>[];
+            db.deletePackRecords(ref.packId);
+            for (var at = 0; at < rows.length || at == 0; at += 250) {
+              if (_paused[packId] == true) {
+                // Half a county is worse than none, so back it out.
+                db.deletePackRecords(ref.packId);
+                return finish(info.copyWith(status: PackStatus.paused));
+              }
+              db.insertFrequencies(rows.skip(at).take(250).toList());
+              emit(
+                info.copyWith(
+                  status: PackStatus.downloading,
+                  progress:
+                      0.05 + 0.6 * (i + at / (rows.length + 1)) / wanted.length,
+                ),
+              );
+              await Future<void>.delayed(Duration.zero);
+            }
+            db.upsertPack(
+              PackInfo(
+                packId: ref.packId,
+                stateCode: ref.stateCode,
+                stateName: ref.stateCode,
+                countyFips: ref.countyFips,
+                countyName: ref.name,
+                version: index.version,
+                recordCount: rows.length,
+                actualBytes: rows.length * db.bytesPerRecord,
+                tileBytes: db.packById(ref.packId)?.tileBytes ?? 0,
+                status: PackStatus.installed,
+                progress: 1,
+                updatedAt: DateTime.now().toUtc(),
+              ),
+            );
+          }
         }
       }
 
@@ -276,7 +314,10 @@ class PackManager {
     return installPack(packId, onProgress: onProgress);
   }
 
-  void pause(String packId) => _paused[packId] = true;
+  void pause(String packId) {
+    _paused[packId] = true;
+    _runs[packId]?.pause();
+  }
 
   Future<void> deletePack(
     String packId, {

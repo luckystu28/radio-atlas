@@ -437,12 +437,22 @@ class StatePackDownloader {
   /// Downloads a complete response into memory through the verified redirect
   /// loop. Returns null for non-200 responses.
   Future<Uint8List?> fetchVerifiedBytes(http.Client client, String url) async {
+    final result = await fetchVerifiedStatus(client, url);
+    return result.statusCode == 200 ? result.bytes : null;
+  }
+
+  /// Like [fetchVerifiedBytes], but also reports the final HTTP status so a
+  /// missing manifest (404) can be told apart from other failures.
+  Future<({int statusCode, Uint8List? bytes})> fetchVerifiedStatus(
+    http.Client client,
+    String url,
+  ) async {
     final response = await _sendVerified(client, 'GET', url);
     if (response.statusCode != 200) {
       await _discardResponse(response);
-      return null;
+      return (statusCode: response.statusCode, bytes: null);
     }
-    return _collectBytes(response);
+    return (statusCode: 200, bytes: await _collectBytes(response));
   }
 
   /// Collects a response, resetting the idle timer whenever bytes arrive.

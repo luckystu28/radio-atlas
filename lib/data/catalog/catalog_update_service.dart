@@ -248,7 +248,7 @@ class CatalogUpdateService {
       return CatalogUpdateResult(
         outcome: CatalogUpdateOutcome.blockedOffline,
         localVersion: localVersion,
-        message: 'Strict Offline Mode blocked catalog update check',
+        message: 'Updates are off in Strict Offline Mode',
       );
     }
 
@@ -283,12 +283,24 @@ class CatalogUpdateService {
       if (prefetchedManifest != null) {
         manifest = prefetchedManifest;
       } else {
-        final raw = await _fetchManifest(client);
+        final fetch = await _fetchManifest(client);
+        if (fetch.notFound) {
+          // No published catalog manifest (for example the catalog-latest
+          // release does not exist yet): nothing newer is available.
+          final local = localVersion;
+          final suffix = (local == null || local.isEmpty) ? '' : ' (v$local)';
+          return CatalogUpdateResult(
+            outcome: CatalogUpdateOutcome.upToDate,
+            localVersion: local,
+            message: 'No newer catalog available — you’re up to date$suffix',
+          );
+        }
+        final raw = fetch.manifest;
         if (raw == null) {
           return CatalogUpdateResult(
             outcome: CatalogUpdateOutcome.failedSilently,
             localVersion: localVersion,
-            message: 'Manifest unreachable or invalid',
+            message: fetch.error ?? 'Manifest unreachable or invalid',
           );
         }
         manifest = CatalogManifest.fromJson(raw);
@@ -504,18 +516,58 @@ class CatalogUpdateService {
     return downloader.isTrustedOriginUrl(url);
   }
 
-  Future<Map<String, dynamic>?> _fetchManifest(http.Client client) async {
+  Future<({Map<String, dynamic>? manifest, bool notFound, String? error})>
+  _fetchManifest(http.Client client) async {
     try {
-      final bytes = await _buildDownloader().fetchVerifiedBytes(
+      final result = await _buildDownloader().fetchVerifiedStatus(
         client,
         manifestUrl,
       );
-      if (bytes == null) return null;
+      if (result.statusCode == 404) {
+        return (manifest: null, notFound: true, error: null);
+      }
+      final bytes = result.bytes;
+      if (bytes == null) {
+        return (
+          manifest: null,
+          notFound: false,
+          error: 'Update check failed (HTTP ${result.statusCode})',
+        );
+      }
       final decoded = jsonDecode(utf8.decode(bytes));
-      if (decoded is! Map) return null;
-      return Map<String, dynamic>.from(decoded);
+      if (decoded is! Map) {
+        return (
+          manifest: null,
+          notFound: false,
+          error: 'Invalid catalog manifest',
+        );
+      }
+      return (
+        manifest: Map<String, dynamic>.from(decoded),
+        notFound: false,
+        error: null,
+      );
+    } on TimeoutException {
+      return (manifest: null, notFound: false, error: 'Update check timed out');
+    } on CatalogDownloadException {
+      // Verification failure (untrusted URL, blocked or unsafe redirect).
+      return (
+        manifest: null,
+        notFound: false,
+        error: 'Manifest unreachable or invalid',
+      );
+    } on CatalogIntegrityException {
+      return (
+        manifest: null,
+        notFound: false,
+        error: 'Manifest unreachable or invalid',
+      );
     } catch (_) {
-      return null;
+      return (
+        manifest: null,
+        notFound: false,
+        error: 'Network error checking for catalog updates',
+      );
     }
   }
 
