@@ -102,9 +102,11 @@ class CatalogIndex {
   }
 
   /// Approximate on-device SQLite storage in bytes for the selected states.
+  /// The 2026.12.29 catalog measured about 454–463 bytes per record for both
+  /// Pennsylvania and the full US catalog.
   int estimatedStorageBytes(
     Iterable<String> stateCodes, {
-    int bytesPerRecord = 120,
+    int bytesPerRecord = 455,
   }) {
     final wanted = stateCodes.toSet();
     var rows = 0;

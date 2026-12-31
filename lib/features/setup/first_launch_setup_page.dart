@@ -7,6 +7,7 @@ import '../../core/network/connectivity_probe.dart';
 import '../../core/network/network_gate.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/catalog/state_pack_downloader.dart';
+import '../../widgets/catalog_auto_update_choice.dart';
 import '../../widgets/metered_download_dialog.dart';
 import '../../widgets/ui_kit.dart';
 
@@ -382,27 +383,10 @@ class _FirstLaunchSetupPageState extends State<FirstLaunchSetupPage> {
                             ),
                           ),
                           const SizedBox(height: 6),
-                          SegmentedButton<CatalogAutoUpdateMode>(
+                          CatalogAutoUpdateChoice(
                             key: const ValueKey('setup-auto-update-mode'),
-                            showSelectedIcon: false,
-                            segments: [
-                              for (final mode in CatalogAutoUpdateMode.values)
-                                ButtonSegment(
-                                  value: mode,
-                                  label: Text(
-                                    mode == CatalogAutoUpdateMode.wifiAndMobile
-                                        ? 'Wi-Fi + mobile'
-                                        : mode.label,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    textScaler: MediaQuery.textScalerOf(context)
-                                        .clamp(maxScaleFactor: 1.15),
-                                  ),
-                                ),
-                            ],
-                            selected: {controller.autoUpdateMode},
-                            onSelectionChanged: (v) =>
-                                controller.setAutoUpdateMode(v.first),
+                            value: controller.autoUpdateMode,
+                            onChanged: controller.setAutoUpdateMode,
                           ),
                         ],
                       ),
@@ -414,10 +398,14 @@ class _FirstLaunchSetupPageState extends State<FirstLaunchSetupPage> {
                       delegate: SliverChildBuilderDelegate((context, i) {
                         final st = filtered[i];
                         final checked = _selected.contains(st.code);
-                        final approxDisk = st.recordCount * 120;
+                        final approxDisk = controller.services.index
+                            .estimatedStorageBytes([st.code]);
                         return CheckboxListTile(
                           key: ValueKey('setup-state-${st.code}'),
                           dense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                          ),
                           value: checked,
                           onChanged: (v) {
                             setState(() {
@@ -434,7 +422,7 @@ class _FirstLaunchSetupPageState extends State<FirstLaunchSetupPage> {
                           ),
                           subtitle: Text(
                             '${formatCount(st.recordCount)} channels · '
-                            '${formatBytes(st.downloadBytes)} download · '
+                            '${formatBytes(st.downloadBytes)} download\n'
                             '~${formatBytes(approxDisk)} on device',
                             style: TextStyle(
                               fontSize: 12,

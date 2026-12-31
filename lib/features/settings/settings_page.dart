@@ -9,6 +9,7 @@ import '../../app_controller.dart';
 import '../../core/formatters.dart';
 import '../../core/network/connectivity_probe.dart';
 import '../../core/theme/app_theme.dart';
+import '../../widgets/catalog_auto_update_choice.dart';
 import '../../widgets/metered_download_dialog.dart';
 import '../../widgets/ui_kit.dart';
 import '../../widgets/wave_background.dart';
@@ -278,30 +279,10 @@ class _SettingsPageState extends State<SettingsPage> {
                         ),
                       ),
                       const SizedBox(height: 10),
-                      SizedBox(
-                        width: double.infinity,
-                        child: SegmentedButton<CatalogAutoUpdateMode>(
-                          key: const ValueKey('settings-auto-update-mode'),
-                          showSelectedIcon: false,
-                          segments: [
-                            for (final mode in CatalogAutoUpdateMode.values)
-                              ButtonSegment(
-                                value: mode,
-                                label: Text(
-                                  mode == CatalogAutoUpdateMode.wifiAndMobile
-                                      ? 'Wi-Fi + mobile'
-                                      : mode.label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  textScaler: MediaQuery.textScalerOf(context)
-                                      .clamp(maxScaleFactor: 1.15),
-                                ),
-                              ),
-                          ],
-                          selected: {controller.autoUpdateMode},
-                          onSelectionChanged: (values) =>
-                              controller.setAutoUpdateMode(values.first),
-                        ),
+                      CatalogAutoUpdateChoice(
+                        key: const ValueKey('settings-auto-update-mode'),
+                        value: controller.autoUpdateMode,
+                        onChanged: controller.setAutoUpdateMode,
                       ),
                     ],
                   ),
