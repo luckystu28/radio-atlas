@@ -52,7 +52,7 @@ class _MapPageState extends State<MapPage> {
     _ready = true;
     final controller = context.read<AppController>();
     final region =
-        '${controller.filter.stateCode}|${controller.filter.countyFips}';
+        controller.regionKey;
     // The page is recreated when switching tabs, so compare with the region
     // the camera showed the last time Map was open.
     final changedWhileAway =
@@ -99,7 +99,7 @@ class _MapPageState extends State<MapPage> {
     final bounds = controller.selectedBounds;
     if (!_ready) return;
     controller.mapCameraRegion =
-        '${controller.filter.stateCode}|${controller.filter.countyFips}';
+        controller.regionKey;
     if (bounds == null) {
       _map.move(const LatLng(39.5, -98.35), 3.6);
     } else {
@@ -134,7 +134,7 @@ class _MapPageState extends State<MapPage> {
     var sites = <SiteGroup>[];
     var bubbles = <_Bubble>[];
     if (camera.zoom >= _siteZoom ||
-        controller.filter.countyFips != null ||
+        controller.filter.counties.isNotEmpty ||
         controller.filter.receivableOnly) {
       sites = controller.sitesIn(view);
     } else {
@@ -260,7 +260,7 @@ class _MapPageState extends State<MapPage> {
     }
     // State/County now live in the Filters sheet: jump the camera when they change.
     final region =
-        '${controller.filter.stateCode}|${controller.filter.countyFips}';
+        controller.regionKey;
     if (!_regionSeen) {
       _regionSeen = true;
       _shownRegion = region;

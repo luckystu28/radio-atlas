@@ -77,6 +77,12 @@ class FrequencyQuery {
     this.serviceType,
     this.mode,
     this.band,
+    this.stateCodes = const [],
+    this.countyFipsList = const [],
+    this.serviceTypes = const [],
+    this.bands = const [],
+    this.hardwareProfiles = const [],
+    this.signalModes = const [],
     this.minHz,
     this.maxHz,
     this.hardwareProfile,
@@ -96,15 +102,51 @@ class FrequencyQuery {
   });
 
   final String? text;
+
+  /// Selected states, counties, services, bands, hardware profiles and signal
+  /// modes. Within each list the values combine with OR; groups combine with AND.
+  final List<String> stateCodes;
+  final List<String> countyFipsList;
+  final List<String> serviceTypes;
+
+  /// Selected quick bands (enum names). Ignored while a custom min/max is set.
+  final List<String> bands;
+  final List<HardwareProfile> hardwareProfiles;
+  final List<SignalModeFilter> signalModes;
+
   final String? stateCode;
   final String? countyFips;
   final String? serviceType;
-  final String? mode;
   final String? band;
-  final double? minHz;
-  final double? maxHz;
   final HardwareProfile? hardwareProfile;
   final SignalModeFilter? signalMode;
+
+  static List<String> _merge(List<String> many, String? one) {
+    final out = <String>[
+      for (final v in many)
+        if (v.isNotEmpty) v,
+    ];
+    if (one != null && one.isNotEmpty && !out.contains(one)) out.add(one);
+    return out;
+  }
+
+  /// All selected states, including a legacy single value.
+  List<String> get states =>
+      _merge(stateCodes, stateCode);
+  List<String> get counties => _merge(countyFipsList, countyFips);
+  List<String> get services => _merge(serviceTypes, serviceType);
+  List<String> get selectedBands => _merge(bands, band);
+  List<HardwareProfile> get hardware =>
+      hardwareProfiles.isNotEmpty ? hardwareProfiles : [?hardwareProfile];
+  List<SignalModeFilter> get signals =>
+      signalModes.isNotEmpty ? signalModes : [?signalMode];
+
+  /// True when a custom min/max MHz range is set; it replaces band picks.
+  bool get hasCustomRange => minHz != null || maxHz != null;
+
+  final String? mode;
+  final double? minHz;
+  final double? maxHz;
   final GeoBounds? bounds;
   final bool favoritesOnly;
   final bool receivableOnly;
@@ -133,16 +175,16 @@ class FrequencyQuery {
   }
 
   bool get hasFrequencyRange =>
-      minHz != null || maxHz != null || (band != null && band!.isNotEmpty);
+      minHz != null || maxHz != null || selectedBands.isNotEmpty;
 
   /// Number of active filter controls shown on the filter bar badge.
   int get activeFilterCount {
     var count = 0;
-    if (serviceType != null && serviceType!.isNotEmpty) count++;
+    count += services.length;
     if (repeatersOnly) count++;
-    if (hasFrequencyRange) count++;
-    if (hardwareProfile != null) count++;
-    if (signalMode != null) count++;
+    count += hasCustomRange ? 1 : selectedBands.length;
+    count += hardware.length;
+    count += signals.length;
     if (favoritesOnly) count++;
     if (receivableOnly) count++;
     return count;
@@ -178,6 +220,12 @@ class FrequencyQuery {
     String? serviceType,
     String? mode,
     String? band,
+    List<String>? stateCodes,
+    List<String>? countyFipsList,
+    List<String>? serviceTypes,
+    List<String>? bands,
+    List<HardwareProfile>? hardwareProfiles,
+    List<SignalModeFilter>? signalModes,
     double? minHz,
     double? maxHz,
     HardwareProfile? hardwareProfile,
@@ -207,17 +255,41 @@ class FrequencyQuery {
   }) {
     return FrequencyQuery(
       text: clearText ? null : (text ?? this.text),
-      stateCode: clearState ? null : (stateCode ?? this.stateCode),
-      countyFips: clearCounty ? null : (countyFips ?? this.countyFips),
-      serviceType: clearService ? null : (serviceType ?? this.serviceType),
+      stateCode: clearState || stateCodes != null
+          ? null
+          : (stateCode ?? this.stateCode),
+      stateCodes: clearState || stateCode != null
+          ? const []
+          : (stateCodes ?? this.stateCodes),
+      countyFips: clearCounty || countyFipsList != null
+          ? null
+          : (countyFips ?? this.countyFips),
+      countyFipsList: clearCounty || countyFips != null
+          ? const []
+          : (countyFipsList ?? this.countyFipsList),
+      serviceType: clearService || serviceTypes != null
+          ? null
+          : (serviceType ?? this.serviceType),
+      serviceTypes: clearService || serviceType != null
+          ? const []
+          : (serviceTypes ?? this.serviceTypes),
       mode: clearMode ? null : (mode ?? this.mode),
-      band: clearBand ? null : (band ?? this.band),
+      band: clearBand || bands != null ? null : (band ?? this.band),
+      bands: clearBand || band != null ? const [] : (bands ?? this.bands),
       minHz: clearMinHz ? null : (minHz ?? this.minHz),
       maxHz: clearMaxHz ? null : (maxHz ?? this.maxHz),
-      hardwareProfile: clearHardwareProfile
+      hardwareProfile: clearHardwareProfile || hardwareProfiles != null
           ? null
           : (hardwareProfile ?? this.hardwareProfile),
-      signalMode: clearSignalMode ? null : (signalMode ?? this.signalMode),
+      hardwareProfiles: clearHardwareProfile || hardwareProfile != null
+          ? const []
+          : (hardwareProfiles ?? this.hardwareProfiles),
+      signalMode: clearSignalMode || signalModes != null
+          ? null
+          : (signalMode ?? this.signalMode),
+      signalModes: clearSignalMode || signalMode != null
+          ? const []
+          : (signalModes ?? this.signalModes),
       bounds: bounds ?? this.bounds,
       favoritesOnly: favoritesOnly ?? this.favoritesOnly,
       receivableOnly: receivableOnly ?? this.receivableOnly,

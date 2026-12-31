@@ -402,6 +402,20 @@ class AppDatabase {
     return filtered;
   }
 
+  final Map<String, String> _countyStateCache = {};
+
+  /// State code for a county FIPS, looked up once from the catalog rows.
+  String? countyStateOf(String fips) {
+    final cached = _countyStateCache[fips];
+    if (cached != null) return cached;
+    final rows = _db.select(
+      'SELECT state_code FROM frequencies WHERE county_fips = ? LIMIT 1',
+      [fips],
+    );
+    if (rows.isEmpty) return null;
+    return _countyStateCache[fips] = rows.first['state_code'] as String;
+  }
+
   _Where _buildWhere(FrequencyQuery query) {
     final where = <String>['1=1'];
     final args = <Object?>[];
@@ -409,12 +423,12 @@ class AppDatabase {
 
     // "City, ST" / "City, State" → city FTS + state constraint (offline).
     var effectiveText = query.text;
-    var effectiveState = query.stateCode;
+    final states = [...query.states];
     if (query.text != null && query.text!.trim().isNotEmpty) {
       final parsed = CityQueryParser.parse(query.text!);
       if (parsed.stateCode != null) {
         effectiveText = parsed.queryText;
-        effectiveState ??= parsed.stateCode;
+        if (states.isEmpty) states.add(parsed.stateCode!);
       }
     }
 
@@ -437,46 +451,77 @@ class AppDatabase {
         query.bounds!.minLon,
       ]);
     }
-    final hasCounty = query.countyFips != null && query.countyFips!.isNotEmpty;
-    final hasState = effectiveState != null && effectiveState.isNotEmpty;
-    if (hasCounty) {
-      where.add(query.includeNationwide
-          ? "f.county_fips IN (?, '$nationwideFips')"
-          : 'f.county_fips = ?');
-      args.add(query.countyFips);
-    } else if (hasState) {
-      where.add(query.includeNationwide
-          ? "f.state_code IN (?, '$nationwideState')"
-          : 'f.state_code = ?');
-      args.add(effectiveState);
+    final counties = query.counties;
+    String marks(int n) => List.filled(n, '?').join(', ');
+    if (counties.isNotEmpty) {
+      // Counties narrow the result. A selected state with none of its own
+      // counties selected still contributes the whole state.
+      final parts = <String>['f.county_fips IN (${marks(counties.length)})'];
+      args.addAll(counties);
+      final openStates = states
+          .where((code) => !counties.any((fips) => countyStateOf(fips) == code))
+          .toList();
+      if (openStates.isNotEmpty) {
+        parts.add('f.state_code IN (${marks(openStates.length)})');
+        args.addAll(openStates);
+      }
+      if (query.includeNationwide) {
+        parts.add("f.state_code = '$nationwideState'");
+      }
+      where.add(parts.length == 1 ? parts.first : '(${parts.join(' OR ')})');
+    } else if (states.isNotEmpty) {
+      final values = [...states, if (query.includeNationwide) nationwideState];
+      where.add(
+        values.length == 1
+            ? 'f.state_code = ?'
+            : 'f.state_code IN (${marks(values.length)})',
+      );
+      args.addAll(values);
     } else if (!query.includeNationwide) {
       where.add("f.state_code <> '$nationwideState'");
     }
-    if (query.serviceType != null && query.serviceType!.isNotEmpty) {
-      where.add('f.service_type = ?');
-      args.add(query.serviceType);
+    final services = query.services;
+    if (services.isNotEmpty) {
+      where.add(
+        services.length == 1
+            ? 'f.service_type = ?'
+            : 'f.service_type IN (${marks(services.length)})',
+      );
+      args.addAll(services);
     }
     if (query.mode != null && query.mode!.isNotEmpty) {
       where.add('f.mode = ?');
       args.add(query.mode);
     }
-    if (query.minHz != null) {
-      where.add('f.frequency_hz >= ?');
-      args.add(query.minHz);
-    }
-    if (query.maxHz != null) {
-      where.add('f.frequency_hz <= ?');
-      args.add(query.maxHz);
-    }
-    if (query.band != null && query.band!.isNotEmpty) {
-      final range = _bandRange(query.band!);
-      if (range != null) {
-        where.add('f.frequency_hz >= ? AND f.frequency_hz < ?');
+    if (query.hasCustomRange) {
+      // A custom min/max replaces the quick band picks.
+      if (query.minHz != null) {
+        where.add('f.frequency_hz >= ?');
+        args.add(query.minHz);
+      }
+      if (query.maxHz != null) {
+        where.add('f.frequency_hz <= ?');
+        args.add(query.maxHz);
+      }
+    } else {
+      final ranges = <String>[];
+      for (final name in query.selectedBands) {
+        final band = FrequencyBandPreset.values
+            .where((b) => b.name == name || b.label == name)
+            .firstOrNull;
+        final range = band == null
+            ? _bandRange(name)
+            : (band.minHz, band.maxHz);
+        if (range == null) continue;
+        ranges.add('(f.frequency_hz >= ? AND f.frequency_hz <= ?)');
         args.addAll([range.$1, range.$2]);
       }
+      if (ranges.isNotEmpty) {
+        where.add(ranges.length == 1 ? ranges.first : '(${ranges.join(' OR ')})');
+      }
     }
-    _applyHardwareProfile(query.hardwareProfile, where, args);
-    _applySignalMode(query.signalMode, where, args);
+    _applyHardwareProfiles(query.hardware, where, args);
+    _applySignalModes(query.signals, where, args);
     if (query.favoritesOnly) {
       where.add('f.is_favorite = 1');
     }
@@ -520,6 +565,44 @@ class AppDatabase {
   }
 
   String _ftsQuery(String raw) => CityQueryParser.toFtsMatch(raw);
+
+  void _applyHardwareProfiles(
+    List<HardwareProfile> profiles,
+    List<String> where,
+    List<Object?> args,
+  ) {
+    final parts = <String>[];
+    for (final profile in profiles) {
+      final single = <String>[];
+      _applyHardwareProfile(profile, single, args);
+      parts.addAll(single);
+    }
+    if (parts.isEmpty) return;
+    where.add(
+      parts.length == 1
+          ? parts.first
+          : '(${parts.map((p) => '($p)').join(' OR ')})',
+    );
+  }
+
+  void _applySignalModes(
+    List<SignalModeFilter> modes,
+    List<String> where,
+    List<Object?> args,
+  ) {
+    final parts = <String>[];
+    for (final mode in modes) {
+      final single = <String>[];
+      _applySignalMode(mode, single, args);
+      parts.addAll(single);
+    }
+    if (parts.isEmpty) return;
+    where.add(
+      parts.length == 1
+          ? parts.first
+          : '(${parts.map((p) => '($p)').join(' OR ')})',
+    );
+  }
 
   void _applyHardwareProfile(
     HardwareProfile? profile,

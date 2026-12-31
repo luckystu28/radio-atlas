@@ -64,20 +64,12 @@ class LastViewState {
     return LastViewState(
       tab: c.lastTab,
       filter: f,
-      stateCodes: [
-        if (f.stateCode != null && f.stateCode!.isNotEmpty) f.stateCode!,
-      ],
-      countyFips: [
-        if (f.countyFips != null && f.countyFips!.isNotEmpty) f.countyFips!,
-      ],
-      serviceTypes: [
-        if (f.serviceType != null && f.serviceType!.isNotEmpty) f.serviceType!,
-      ],
-      hardwareProfiles: [
-        if (f.hardwareProfile != null) f.hardwareProfile!.name,
-      ],
-      signalModes: [if (f.signalMode != null) f.signalMode!.name],
-      bands: [if (f.band != null && f.band!.isNotEmpty) f.band!],
+      stateCodes: f.states,
+      countyFips: f.counties,
+      serviceTypes: f.services,
+      hardwareProfiles: [for (final h in f.hardware) h.name],
+      signalModes: [for (final m in f.signals) m.name],
+      bands: f.selectedBands,
       mapLatitude: c.mapCenter?.latitude,
       mapLongitude: c.mapCenter?.longitude,
       mapZoom: c.mapCenter == null ? null : c.mapZoom,
@@ -170,10 +162,14 @@ class LastViewState {
       if (state == null) return false;
       return states.isEmpty || states.contains(state);
     }).toList();
-    // A county saved without its state implies that state.
+    // Counties saved without their state imply those states.
     if (states.isEmpty && counties.isNotEmpty) {
-      final state = countyState(counties.first);
-      if (state != null && stateExists(state)) states = [state];
+      for (final fips in counties) {
+        final state = countyState(fips);
+        if (state != null && stateExists(state) && !states.contains(state)) {
+          states = [...states, state];
+        }
+      }
     }
 
     final services = strings('serviceTypes', 'serviceType');
@@ -204,16 +200,16 @@ class LastViewState {
     final filter = FrequencyQuery(
       limit: 40,
       text: text,
-      stateCode: states.isEmpty ? null : states.first,
-      countyFips: counties.isEmpty ? null : counties.first,
-      serviceType: services.isEmpty ? null : services.first,
-      hardwareProfile: hardware.isEmpty
-          ? null
-          : HardwareProfile.values.byName(hardware.first),
-      signalMode: signals.isEmpty
-          ? null
-          : SignalModeFilter.values.byName(signals.first),
-      band: bands.isEmpty ? null : bands.first,
+      stateCodes: states,
+      countyFipsList: counties,
+      serviceTypes: services,
+      hardwareProfiles: [
+        for (final n in hardware) HardwareProfile.values.byName(n),
+      ],
+      signalModes: [
+        for (final n in signals) SignalModeFilter.values.byName(n),
+      ],
+      bands: bands,
       minHz: hz(field('minHz')),
       maxHz: hz(field('maxHz')),
       repeatersOnly: flag('repeatersOnly', false),

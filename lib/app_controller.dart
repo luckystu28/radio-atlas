@@ -135,12 +135,11 @@ class AppController extends ChangeNotifier {
     if (center != null) {
       mapCenter = center;
       mapZoom = saved.mapZoom!;
-      mapCameraRegion = saved.mapCameraRegion ?? _regionKey;
+      mapCameraRegion = saved.mapCameraRegion ?? regionKey;
     }
     exploreScroll = saved.exploreScroll;
   }
 
-  String get _regionKey => '${filter.stateCode}|${filter.countyFips}';
 
   void setLastTab(int index) {
     if (index == lastTab ||
@@ -345,31 +344,109 @@ class AppController extends ChangeNotifier {
 
   // --- region -------------------------------------------------------------
 
-  StateRef? get selectedState => filter.stateCode == null
-      ? null
-      : services.states.where((s) => s.code == filter.stateCode).firstOrNull;
+  List<StateRef> get selectedStates => [
+    for (final code in filter.states)
+      ...services.states.where((s) => s.code == code).take(1),
+  ];
 
-  CountyRef? get selectedCounty => services.index.byFips[filter.countyFips];
+  List<CountyRef> get selectedCounties => [
+    for (final fips in filter.counties) ?services.index.byFips[fips],
+  ];
+
+  StateRef? get selectedState => selectedStates.firstOrNull;
+
+  CountyRef? get selectedCounty => selectedCounties.firstOrNull;
 
   String? stateOfCounty(String fips) => services.index.byFips[fips]?.stateCode;
 
-  /// Map area for the chosen county or state, or null for the whole country.
+  /// Stable key of the selected regions, used to detect map region changes.
+  String get regionKey =>
+      '${([...filter.states]..sort()).join(',')}|${([...filter.counties]..sort()).join(',')}';
+
+  /// Map area covering every chosen county and every chosen state that has no
+  /// chosen county, or null for the whole country.
   GeoBounds? get selectedBounds {
-    final county = selectedCounty;
-    if (county != null) return services.packManager.boundsFor(county.packId);
-    final state = selectedState;
-    return state == null ? null : services.packManager.boundsFor('state-${state.code}');
+    final boxes = <GeoBounds>[];
+    final counties = selectedCounties;
+    for (final county in counties) {
+      final b = services.packManager.boundsFor(county.packId);
+      if (b != null) boxes.add(b);
+    }
+    for (final state in selectedStates) {
+      if (counties.any((c) => c.stateCode == state.code)) continue;
+      final b = services.packManager.boundsFor('state-${state.code}');
+      if (b != null) boxes.add(b);
+    }
+    if (boxes.isEmpty) return null;
+    return GeoBounds(
+      minLat: boxes.map((b) => b.minLat).reduce((a, b) => a < b ? a : b),
+      maxLat: boxes.map((b) => b.maxLat).reduce((a, b) => a > b ? a : b),
+      minLon: boxes.map((b) => b.minLon).reduce((a, b) => a < b ? a : b),
+      maxLon: boxes.map((b) => b.maxLon).reduce((a, b) => a > b ? a : b),
+    );
   }
 
+  /// Single-region selection kept for existing callers.
   void setRegion({String? stateCode, String? countyFips}) {
+    setRegions(
+      stateCodes: [?stateCode],
+      countyFips: [?countyFips],
+    );
+  }
+
+  /// Replaces the selected states and counties. Counties outside the selected
+  /// states are dropped; a county chosen without its state adds that state.
+  void setRegions({
+    Iterable<String> stateCodes = const [],
+    Iterable<String> countyFips = const [],
+  }) {
+    final states = <String>[];
+    for (final code in stateCodes) {
+      if (code.isNotEmpty && !states.contains(code)) states.add(code);
+    }
+    final counties = <String>[];
+    for (final fips in countyFips) {
+      final owner = stateOfCounty(fips);
+      if (owner == null || counties.contains(fips)) continue;
+      if (states.isEmpty || !states.contains(owner)) {
+        if (stateCodes.isEmpty) {
+          states.add(owner);
+        } else {
+          continue;
+        }
+      }
+      counties.add(fips);
+    }
     updateFilter(
       filter.copyWith(
-        stateCode: stateCode,
-        countyFips: countyFips,
-        clearState: stateCode == null,
-        clearCounty: countyFips == null,
+        stateCodes: states,
+        countyFipsList: counties,
+        clearState: states.isEmpty,
+        clearCounty: counties.isEmpty,
       ),
     );
+  }
+
+  void toggleState(String code) {
+    final states = [...filter.states];
+    var counties = [...filter.counties];
+    if (states.remove(code)) {
+      counties = counties.where((f) => stateOfCounty(f) != code).toList();
+    } else {
+      states.add(code);
+    }
+    setRegions(stateCodes: states, countyFips: counties);
+  }
+
+  void toggleCounty(String fips) {
+    final counties = [...filter.counties];
+    final states = [...filter.states];
+    if (!counties.remove(fips)) {
+      counties.add(fips);
+      final owner = stateOfCounty(fips);
+      if (owner != null && !states.contains(owner)) states.add(owner);
+    }
+    setRegions(stateCodes: states, countyFips: counties);
   }
 
   // --- map ------------------------------------------------------------------

@@ -236,12 +236,64 @@ class AtlasFilterBar extends StatelessWidget {
     );
   }
 
+  /// Short bar summary such as "PA, NJ · 2 services".
   String _summary(AppController controller, List<ActiveFilterChip> chips) {
-    if (chips.isEmpty) {
-      final state = controller.selectedState;
-      return state == null ? 'All states · all channels' : state.name;
+    if (chips.isEmpty) return 'All states · all channels';
+    final f = controller.filter;
+    final parts = <String>[];
+    final states = controller.selectedStates;
+    final counties = controller.selectedCounties;
+    if (counties.isNotEmpty) {
+      parts.add(
+        counties.length <= 2
+            ? counties.map((c) => '${c.name}, ${c.stateCode}').join(', ')
+            : '${counties.length} counties',
+      );
     }
-    return chips.map((c) => c.label).join(' · ');
+    if (states.isNotEmpty) {
+      final covered = counties.map((c) => c.stateCode).toSet();
+      final open = states.where((s) => !covered.contains(s.code)).toList();
+      if (open.isNotEmpty) {
+        parts.add(
+          open.length <= 3
+              ? open.map((s) => s.code).join(', ')
+              : '${open.length} states',
+        );
+      }
+    }
+    String group(int n, String one, String many) =>
+        n == 1 ? '1 $one' : '$n $many';
+    if (f.services.isNotEmpty) {
+      parts.add(
+        f.services.length == 1
+            ? f.services.first
+            : group(f.services.length, 'service', 'services'),
+      );
+    }
+    if (f.repeatersOnly) parts.add(f.repeaterFilter.label);
+    if (f.hasCustomRange) {
+      parts.add(frequencyRangeLabel(f));
+    } else if (f.selectedBands.isNotEmpty) {
+      parts.add(f.selectedBands.map(bandLabel).join(', '));
+    }
+    if (f.hardware.isNotEmpty) {
+      parts.add(
+        f.hardware.length == 1
+            ? f.hardware.first.label
+            : group(f.hardware.length, 'hardware profile', 'hardware profiles'),
+      );
+    }
+    if (f.signals.isNotEmpty) {
+      parts.add(
+        f.signals.length == 1
+            ? f.signals.first.label
+            : group(f.signals.length, 'mode', 'modes'),
+      );
+    }
+    if (f.favoritesOnly) parts.add('Favorites');
+    if (f.receivableOnly) parts.add('Receivable');
+    if (parts.isEmpty) return chips.map((c) => c.label).join(' · ');
+    return parts.join(' · ');
   }
 }
 
@@ -391,17 +443,33 @@ String _mhz(double hz) {
   return text;
 }
 
+String bandLabel(String name) =>
+    FrequencyBandPreset.values
+        .where((b) => b.name == name || b.label == name)
+        .firstOrNull
+        ?.label ??
+    name;
+
 String frequencyRangeLabel(FrequencyQuery filter) {
-  if (filter.minHz != null || filter.maxHz != null) {
+  if (filter.hasCustomRange) {
     final lo = filter.minHz == null ? '…' : _mhz(filter.minHz!);
     final hi = filter.maxHz == null ? '…' : _mhz(filter.maxHz!);
     return '$lo–$hi MHz';
+  }
+  if (filter.selectedBands.isNotEmpty) {
+    return filter.selectedBands.map(bandLabel).join(', ');
   }
   if (filter.band != null && filter.band!.isNotEmpty) return filter.band!;
   return 'Any frequency';
 }
 
 /// Active filters as removable chips; the list length is the badge count.
+///
+/// Badge rule: one per selected value in each multi-select group (State,
+/// County, Service, Hardware profile, Signal mode, and each quick band), plus
+/// one for a custom frequency range and one for each single on/off filter
+/// (Repeaters & PL tones, Favorites, Receivable, nationwide off, and on Map a
+/// non-default Receiver or Terrain).
 List<ActiveFilterChip> activeFilterChips(
   AppController controller, {
   bool showNationwide = false,
@@ -409,27 +477,41 @@ List<ActiveFilterChip> activeFilterChips(
 }) {
   final f = controller.filter;
   final chips = <ActiveFilterChip>[];
-  final state = controller.selectedState;
-  final county = controller.selectedCounty;
-  if (state != null) {
+  final states = controller.selectedStates;
+  final counties = controller.selectedCounties;
+  for (final state in states) {
     chips.add(
-      ActiveFilterChip('chip-state', state.name, () {
-        controller.setRegion();
-      }),
+      ActiveFilterChip(
+        states.length == 1 ? 'chip-state' : 'chip-state-${state.code}',
+        state.code,
+        () => controller.toggleState(state.code),
+      ),
     );
   }
-  if (county != null) {
+  for (final county in counties) {
     chips.add(
-      ActiveFilterChip('chip-county', county.name, () {
-        controller.setRegion(stateCode: f.stateCode);
-      }),
+      ActiveFilterChip(
+        counties.length == 1
+            ? 'chip-county'
+            : 'chip-county-${county.countyFips}',
+        '${county.name}, ${county.stateCode}',
+        () => controller.toggleCounty(county.countyFips),
+      ),
     );
   }
-  if (f.serviceType != null && f.serviceType!.isNotEmpty) {
+  final services = f.services;
+  for (final service in services) {
     chips.add(
-      ActiveFilterChip('chip-service', f.serviceType!, () {
-        controller.updateFilter(controller.filter.copyWith(clearService: true));
-      }),
+      ActiveFilterChip(
+        services.length == 1 ? 'chip-service' : 'chip-service-$service',
+        service,
+        () => controller.updateFilter(
+          controller.filter.copyWith(
+            serviceTypes: services.where((s) => s != service).toList(),
+            clearService: services.length == 1,
+          ),
+        ),
+      ),
     );
   }
   if (f.repeatersOnly) {
@@ -441,35 +523,67 @@ List<ActiveFilterChip> activeFilterChips(
       }),
     );
   }
-  if (f.hasFrequencyRange) {
+  if (f.hasCustomRange) {
     chips.add(
       ActiveFilterChip('chip-frequency', frequencyRangeLabel(f), () {
         controller.updateFilter(
-          controller.filter.copyWith(
-            clearMinHz: true,
-            clearMaxHz: true,
-            clearBand: true,
-          ),
+          controller.filter.copyWith(clearMinHz: true, clearMaxHz: true),
         );
       }),
     );
+  } else {
+    final bands = f.selectedBands;
+    for (final band in bands) {
+      chips.add(
+        ActiveFilterChip(
+          bands.length == 1 ? 'chip-frequency' : 'chip-band-$band',
+          bandLabel(band),
+          () {
+            final next = bands.where((b) => b != band).toList();
+            controller.updateFilter(
+              controller.filter.copyWith(bands: next, clearBand: next.isEmpty),
+            );
+          },
+        ),
+      );
+    }
   }
-  if (f.hardwareProfile != null) {
+  final hardware = f.hardware;
+  for (final profile in hardware) {
     chips.add(
-      ActiveFilterChip('chip-hardware', f.hardwareProfile!.label, () {
-        controller.updateFilter(
-          controller.filter.copyWith(clearHardwareProfile: true),
-        );
-      }),
+      ActiveFilterChip(
+        hardware.length == 1
+            ? 'chip-hardware'
+            : 'chip-hardware-${profile.name}',
+        profile.label,
+        () {
+          final next = hardware.where((h) => h != profile).toList();
+          controller.updateFilter(
+            controller.filter.copyWith(
+              hardwareProfiles: next,
+              clearHardwareProfile: next.isEmpty,
+            ),
+          );
+        },
+      ),
     );
   }
-  if (f.signalMode != null) {
+  final signals = f.signals;
+  for (final mode in signals) {
     chips.add(
-      ActiveFilterChip('chip-signal', f.signalMode!.label, () {
-        controller.updateFilter(
-          controller.filter.copyWith(clearSignalMode: true),
-        );
-      }),
+      ActiveFilterChip(
+        signals.length == 1 ? 'chip-signal' : 'chip-signal-${mode.name}',
+        mode.label,
+        () {
+          final next = signals.where((m) => m != mode).toList();
+          controller.updateFilter(
+            controller.filter.copyWith(
+              signalModes: next,
+              clearSignalMode: next.isEmpty,
+            ),
+          );
+        },
+      ),
     );
   }
   if (f.favoritesOnly) {
@@ -820,31 +934,12 @@ class _FiltersSheetState extends State<FiltersSheet> {
     }
   }
 
-  void _pickBand(AppController controller, FrequencyBandPreset band) {
-    final f = controller.filter;
-    _setRangeError(null);
-    final selected = f.minHz == band.minHz && f.maxHz == band.maxHz;
-    if (selected) {
-      _min.clear();
-      _max.clear();
-      controller.updateFilter(
-        f.copyWith(clearMinHz: true, clearMaxHz: true, clearBand: true),
-      );
-    } else {
-      _min.text = band.minMhz.toStringAsFixed(0);
-      _max.text = band.maxMhz.toStringAsFixed(0);
-      controller.updateFilter(
-        f.copyWith(minHz: band.minHz, maxHz: band.maxHz, clearBand: true),
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<AppController>();
     final f = controller.filter;
-    final state = controller.selectedState;
-    final county = controller.selectedCounty;
+    final states = controller.selectedStates;
+    final counties = controller.selectedCounties;
     final chips = activeFilterChips(
       controller,
       showNationwide: widget.showNationwide,
@@ -905,8 +1000,8 @@ class _FiltersSheetState extends State<FiltersSheet> {
                   keyName: 'filter-state',
                   icon: Icons.flag_outlined,
                   label: 'State',
-                  value: state?.name ?? 'All states',
-                  active: state != null,
+                  value: _statesLabel(controller),
+                  active: states.isNotEmpty,
                   onTap: () => pickStateRegion(context, controller),
                 ),
                 const SizedBox(height: 8),
@@ -914,35 +1009,27 @@ class _FiltersSheetState extends State<FiltersSheet> {
                   keyName: 'filter-county',
                   icon: Icons.location_city_outlined,
                   label: 'County',
-                  value: county == null
-                      ? 'All counties'
-                      : (state == null
-                            ? '${county.name}, ${county.stateCode}'
-                            : county.name),
-                  active: county != null,
+                  value: _countiesLabel(controller),
+                  active: counties.isNotEmpty,
                   onTap: () => pickCountyRegion(context, controller),
                 ),
                 const SizedBox(height: 16),
                 const _SectionLabel('Channels'),
-                _DropdownRow<String>(
+                _MultiChoiceGroup(
                   keyName: 'filter-service',
-                  icon: Icons.category_outlined,
                   label: 'Service',
-                  value: f.serviceType ?? '',
-                  items: [
-                    const DropdownMenuItem(
-                      value: '',
-                      child: Text('All services'),
-                    ),
-                    for (final s in AtlasFilterBar.services)
-                      DropdownMenuItem(value: s, child: Text(s)),
+                  options: [
+                    for (final service in AtlasFilterBar.services)
+                      (id: service, label: service),
                   ],
-                  onChanged: (value) => controller.updateFilter(
+                  selected: f.services.toSet(),
+                  onChanged: (next) => controller.updateFilter(
                     controller.filter.copyWith(
-                      serviceType: (value == null || value.isEmpty)
-                          ? null
-                          : value,
-                      clearService: value == null || value.isEmpty,
+                      serviceTypes: [
+                        for (final service in AtlasFilterBar.services)
+                          if (next.contains(service)) service,
+                      ],
+                      clearService: next.isEmpty,
                     ),
                   ),
                 ),
@@ -969,20 +1056,41 @@ class _FiltersSheetState extends State<FiltersSheet> {
                 ),
                 const SizedBox(height: 16),
                 const _SectionLabel('Frequency range'),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
+                _MultiChoiceGroup(
+                  keyName: 'filter-bands',
+                  label: 'Quick bands',
+                  enabled: !f.hasCustomRange,
+                  options: [
                     for (final band in FrequencyBandPreset.values)
-                      ChoiceChip(
-                        key: ValueKey('band-${band.name}'),
-                        label: Text('${band.label} · ${band.rangeLabel}'),
-                        selected:
-                            f.minHz == band.minHz && f.maxHz == band.maxHz,
-                        onSelected: (_) => _pickBand(controller, band),
+                      (
+                        id: band.name,
+                        label: '${band.label} · ${band.rangeLabel}',
                       ),
                   ],
+                  selected: f.hasCustomRange ? <String>{} : f.selectedBands.toSet(),
+                  keyFor: (id) => 'band-$id',
+                  onChanged: (next) => controller.updateFilter(
+                    controller.filter.copyWith(
+                      bands: [
+                        for (final band in FrequencyBandPreset.values)
+                          if (next.contains(band.name)) band.name,
+                      ],
+                      clearBand: next.isEmpty,
+                    ),
+                  ),
                 ),
+                if (f.hasCustomRange)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      'Custom min/max is set, so the quick bands are off. Clear the custom range to use bands.',
+                      key: const ValueKey('bands-custom-note'),
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
+                  ),
                 const SizedBox(height: 10),
                 Row(
                   children: [
@@ -1058,66 +1166,42 @@ class _FiltersSheetState extends State<FiltersSheet> {
                   ),
                 const SizedBox(height: 16),
                 const _SectionLabel('Radio'),
-                _DropdownRow<String>(
+                _MultiChoiceGroup(
                   keyName: 'filter-hardware',
-                  icon: Icons.radio_rounded,
                   label: 'Hardware profile',
-                  value: f.hardwareProfile?.name ?? '',
-                  items: [
-                    const DropdownMenuItem(
-                      value: '',
-                      child: Text('Any hardware'),
-                    ),
+                  options: [
                     for (final profile in HardwareProfile.values)
-                      DropdownMenuItem(
-                        value: profile.name,
-                        child: Text(
-                          profile.label,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
+                      (id: profile.name, label: profile.label),
                   ],
-                  onChanged: (value) {
-                    if (value == null || value.isEmpty) {
-                      controller.updateFilter(
-                        controller.filter.copyWith(clearHardwareProfile: true),
-                      );
-                    } else {
-                      controller.updateFilter(
-                        controller.filter.copyWith(
-                          hardwareProfile: HardwareProfile.values.byName(value),
-                        ),
-                      );
-                    }
-                  },
+                  selected: {for (final h in f.hardware) h.name},
+                  onChanged: (next) => controller.updateFilter(
+                    controller.filter.copyWith(
+                      hardwareProfiles: [
+                        for (final h in HardwareProfile.values)
+                          if (next.contains(h.name)) h,
+                      ],
+                      clearHardwareProfile: next.isEmpty,
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 8),
-                _DropdownRow<String>(
+                _MultiChoiceGroup(
                   keyName: 'filter-signal-mode',
-                  icon: Icons.graphic_eq_rounded,
                   label: 'Signal mode',
-                  value: f.signalMode?.name ?? '',
-                  items: [
-                    const DropdownMenuItem(value: '', child: Text('Any mode')),
+                  options: [
                     for (final mode in SignalModeFilter.values)
-                      DropdownMenuItem(
-                        value: mode.name,
-                        child: Text(mode.label),
-                      ),
+                      (id: mode.name, label: mode.label),
                   ],
-                  onChanged: (value) {
-                    if (value == null || value.isEmpty) {
-                      controller.updateFilter(
-                        controller.filter.copyWith(clearSignalMode: true),
-                      );
-                    } else {
-                      controller.updateFilter(
-                        controller.filter.copyWith(
-                          signalMode: SignalModeFilter.values.byName(value),
-                        ),
-                      );
-                    }
-                  },
+                  selected: {for (final m in f.signals) m.name},
+                  onChanged: (next) => controller.updateFilter(
+                    controller.filter.copyWith(
+                      signalModes: [
+                        for (final m in SignalModeFilter.values)
+                          if (next.contains(m.name)) m,
+                      ],
+                      clearSignalMode: next.isEmpty,
+                    ),
+                  ),
                 ),
                 if (widget.showFavorites ||
                     widget.showReceivable ||
@@ -1257,6 +1341,109 @@ class _FiltersSheetState extends State<FiltersSheet> {
           ),
         ],
       ),
+    );
+  }
+}
+
+String _statesLabel(AppController controller) {
+  final states = controller.selectedStates;
+  if (states.isEmpty) return 'All states';
+  if (states.length <= 3) return states.map((s) => s.name).join(', ');
+  return '${states.length} states';
+}
+
+String _countiesLabel(AppController controller) {
+  final counties = controller.selectedCounties;
+  if (counties.isEmpty) return 'All counties';
+  if (counties.length <= 2) {
+    return counties.map((c) => '${c.name}, ${c.stateCode}').join(', ');
+  }
+  return '${counties.length} counties';
+}
+
+/// Toggle chips for one multi-select group, with Select all and Clear.
+class _MultiChoiceGroup extends StatelessWidget {
+  const _MultiChoiceGroup({
+    required this.keyName,
+    required this.label,
+    required this.options,
+    required this.selected,
+    required this.onChanged,
+    this.enabled = true,
+    this.keyFor,
+  });
+
+  final String keyName;
+  final String label;
+  final List<({String id, String label})> options;
+  final Set<String> selected;
+  final ValueChanged<Set<String>> onChanged;
+  final bool enabled;
+  final String Function(String id)? keyFor;
+
+  @override
+  Widget build(BuildContext context) {
+    final all = selected.length >= options.length;
+    return Column(
+      key: ValueKey(keyName),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          alignment: WrapAlignment.spaceBetween,
+          children: [
+            Text(
+              selected.isEmpty ? label : '$label · ${selected.length}',
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: enabled ? null : AppTheme.textSecondary,
+              ),
+            ),
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                TextButton(
+                  key: ValueKey('$keyName-select-all'),
+                  onPressed: !enabled || all
+                      ? null
+                      : () => onChanged({for (final o in options) o.id}),
+                  child: const Text('Select all'),
+                ),
+                TextButton(
+                  key: ValueKey('$keyName-clear'),
+                  onPressed: !enabled || selected.isEmpty
+                      ? null
+                      : () => onChanged(<String>{}),
+                  child: const Text('Clear'),
+                ),
+              ],
+            ),
+          ],
+        ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final option in options)
+              FilterChip(
+                key: ValueKey(
+                  keyFor == null
+                      ? '$keyName-${option.id}'
+                      : keyFor!(option.id),
+                ),
+                label: Text(option.label),
+                selected: selected.contains(option.id),
+                onSelected: !enabled
+                    ? null
+                    : (_) {
+                        final next = {...selected};
+                        if (!next.remove(option.id)) next.add(option.id);
+                        onChanged(next);
+                      },
+              ),
+          ],
+        ),
+      ],
     );
   }
 }
