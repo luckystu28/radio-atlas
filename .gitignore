@@ -63,8 +63,8 @@ build/
 android/.gradle/
 android/.kotlin/
 android/local.properties
-android/key.properties
-*.jks
+**/key.properties
+**/*.jks
 *.keystore
 *.p12
 *.mobileprovision
