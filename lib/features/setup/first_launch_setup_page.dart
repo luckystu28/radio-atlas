@@ -473,6 +473,20 @@ class _FirstLaunchSetupPageState extends State<FirstLaunchSetupPage> {
                           : 'Continue · ${formatBytes(estDownloadBytes)}',
                     ),
                   ),
+                  TextButton(
+                    key: const ValueKey('setup-footer-nationwide-only'),
+                    onPressed: _continueNationwideOnly,
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size.fromHeight(36),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      visualDensity: VisualDensity.compact,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: const Text('Continue with nationwide channels only'),
+                  ),
                 ],
               ),
             ),

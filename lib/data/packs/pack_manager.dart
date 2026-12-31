@@ -273,13 +273,24 @@ class PackManager {
       final stateCode = refs.first.stateCode;
       final nextLoaded = db.loadedStates().toSet()..remove(stateCode);
       db.setLoadedStates(nextLoaded);
-      final cached = File(
-        p.join(rootDir.path, 'catalog_cache', '$stateCode.bin'),
-      );
-      if (cached.existsSync()) {
-        try {
-          cached.deleteSync();
-        } catch (_) {}
+      if (isValidStateCode(stateCode)) {
+        for (final cached in [
+          File(p.join(rootDir.path, 'catalog_cache', 'state-$stateCode.bin')),
+          File(p.join(rootDir.path, 'catalog_cache', '$stateCode.bin')),
+          File(
+            p.join(
+              rootDir.path,
+              'catalog_downloads',
+              'state-$stateCode.bin.part',
+            ),
+          ),
+        ]) {
+          if (cached.existsSync()) {
+            try {
+              cached.deleteSync();
+            } catch (_) {}
+          }
+        }
       }
     }
   }

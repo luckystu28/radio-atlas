@@ -9,6 +9,22 @@ import '../models/pack_info.dart';
 const nationwideFips = '00000';
 const nationwideState = 'US';
 
+final RegExp _stateCodePattern = RegExp(r'^[A-Z]{2}$');
+final RegExp _asciiStateCodePattern = RegExp(r'^[A-Za-z]{2}$');
+
+/// Whether [code] is exactly two uppercase ASCII letters.
+bool isValidStateCode(String code) =>
+    code.length == 2 && _stateCodePattern.hasMatch(code);
+
+/// Normalizes a caller-supplied ASCII state code, rejecting anything unsafe.
+String normalizeStateCode(String code) {
+  if (code.length == 2 && _asciiStateCodePattern.hasMatch(code)) {
+    final upper = code.toUpperCase();
+    if (isValidStateCode(upper)) return upper;
+  }
+  throw ArgumentError.value(code, 'stateCode', 'Invalid state code');
+}
+
 /// Every state, every county and how many bundled channels each one has.
 class CatalogIndex {
   CatalogIndex({
@@ -30,6 +46,7 @@ class CatalogIndex {
     final counties = <CountyRef>[];
     for (final raw in (map['states'] as List).cast<Map<String, dynamic>>()) {
       final code = raw['code'] as String;
+      if (!isValidStateCode(code)) continue;
       states.add(
         StateRef(
           code: code,

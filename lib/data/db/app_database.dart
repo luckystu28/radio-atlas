@@ -214,7 +214,7 @@ class AppDatabase {
       return raw
           .split(',')
           .map((s) => s.trim().toUpperCase())
-          .where((s) => s.isNotEmpty && s != 'US')
+          .where((s) => isValidStateCode(s) && s != 'US')
           .toSet()
           .toList()
         ..sort();
@@ -224,6 +224,7 @@ class AppDatabase {
           "SELECT DISTINCT state_code FROM frequencies WHERE state_code IS NOT NULL AND state_code != '' AND state_code != 'US' ORDER BY state_code",
         )
         .map((r) => (r['state_code'] as String).toUpperCase())
+        .where(isValidStateCode)
         .toList();
     if (inferred.isNotEmpty) {
       setLoadedStates(inferred);
@@ -235,7 +236,7 @@ class AppDatabase {
     final sorted =
         codes
             .map((s) => s.trim().toUpperCase())
-            .where((s) => s.isNotEmpty && s != 'US')
+            .where((s) => isValidStateCode(s) && s != 'US')
             .toSet()
             .toList()
           ..sort();

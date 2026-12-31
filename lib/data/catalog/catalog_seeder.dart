@@ -29,7 +29,7 @@ class CatalogSeeder {
     final codes = [
       nationwideState,
       ...(onlyStates ?? index.states.map((s) => s.code)),
-    ];
+    ].map(normalizeStateCode).toList();
     db.beginBulkLoad();
     var inserted = 0;
     for (var i = 0; i < codes.length; i++) {
@@ -112,7 +112,7 @@ class CatalogSeeder {
   }) async {
     final normalized =
         stateCodes
-            .map((c) => c.toUpperCase())
+            .map(normalizeStateCode)
             .where((c) => c != nationwideState)
             .toSet()
             .toList()
@@ -170,7 +170,7 @@ class CatalogSeeder {
   }) async {
     final normalized =
         stateCodes
-            .map((c) => c.toUpperCase())
+            .map(normalizeStateCode)
             .where((c) => c != nationwideState)
             .toSet()
             .toList()

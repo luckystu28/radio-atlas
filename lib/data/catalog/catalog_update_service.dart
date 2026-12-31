@@ -67,7 +67,8 @@ class CatalogUpdateService {
     this.index,
     this.manifestUrl = defaultManifestUrl,
     this.httpClient,
-    this.timeout = const Duration(seconds: 8),
+    this.timeout = const Duration(seconds: 30),
+    this.connectTimeout = const Duration(seconds: 30),
     this.onDbReopened,
     this.trustedPackOrigins = const [defaultTrustedOrigin],
     this.trustedRedirectHosts = StatePackDownloader.defaultTrustedRedirectHosts,
@@ -90,7 +91,12 @@ class CatalogUpdateService {
   final CatalogIndex? index;
   final String manifestUrl;
   final http.Client? httpClient;
+
+  /// Maximum time without receiving any response bytes.
   final Duration timeout;
+
+  /// Maximum time to connect and receive response headers.
+  final Duration connectTimeout;
   final FutureOr<AppDatabase> Function(String path)? onDbReopened;
   final List<String> trustedPackOrigins;
   final List<String> trustedRedirectHosts;
@@ -111,6 +117,7 @@ class CatalogUpdateService {
     manifestUrl: manifestUrl,
     httpClient: httpClient,
     timeout: timeout,
+    connectTimeout: connectTimeout,
     trustedPackOrigins: trustedPackOrigins,
     trustedRedirectHosts: trustedRedirectHosts,
   );
@@ -263,7 +270,7 @@ class CatalogUpdateService {
     }
 
     _inFlight = true;
-    final client = httpClient ?? http.Client();
+    final client = httpClient ?? _buildDownloader().createHttpClient();
     final ownsClient = httpClient == null;
     try {
       networkGate.ensureOnline('catalog update check');
@@ -436,18 +443,14 @@ class CatalogUpdateService {
     return downloader.isTrustedOriginUrl(url);
   }
 
-  bool _isTrustedRedirectTarget(String url) {
-    final downloader = _buildDownloader();
-    return downloader.isTrustedRedirectUrl(url);
-  }
-
   Future<Map<String, dynamic>?> _fetchManifest(http.Client client) async {
     try {
-      final response = await client
-          .get(Uri.parse(manifestUrl))
-          .timeout(timeout);
-      if (response.statusCode != 200) return null;
-      final decoded = jsonDecode(response.body);
+      final bytes = await _buildDownloader().fetchVerifiedBytes(
+        client,
+        manifestUrl,
+      );
+      if (bytes == null) return null;
+      final decoded = jsonDecode(utf8.decode(bytes));
       if (decoded is! Map) return null;
       return Map<String, dynamic>.from(decoded);
     } catch (_) {
@@ -458,13 +461,7 @@ class CatalogUpdateService {
   Future<List<int>?> _downloadBytes(http.Client client, String url) async {
     try {
       if (!_isTrustedPackUrl(url)) return null;
-      final response = await client.get(Uri.parse(url)).timeout(timeout);
-      if (response.statusCode != 200) return null;
-      final finalUrl = response.request?.url.toString() ?? url;
-      if (!_isTrustedRedirectTarget(finalUrl)) {
-        return null;
-      }
-      return response.bodyBytes;
+      return await _buildDownloader().fetchVerifiedBytes(client, url);
     } catch (_) {
       return null;
     }
@@ -648,8 +645,10 @@ class CatalogUpdateService {
     final indexJson = await indexFile.readAsString();
     final parsedIndex = CatalogIndex.parse(indexJson);
 
-    Future<Uint8List> loadState(String code) async =>
-        File(p.join(_stagingDir.path, '$code.bin')).readAsBytesSync();
+    Future<Uint8List> loadState(String code) async {
+      final safeCode = normalizeStateCode(code);
+      return File(p.join(_stagingDir.path, '$safeCode.bin')).readAsBytesSync();
+    }
 
     // Refresh only currently-loaded states if subset is selected, else all.
     final onlyStates =

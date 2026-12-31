@@ -174,7 +174,8 @@ jobs:
             gh release edit catalog-latest --title "Catalog latest ($VERSION)" || true
           fi
           gh release upload catalog-latest \
-            /tmp/manifest.json \
             /tmp/catalog-pack.zip \
             /tmp/catalog-assets/* \
             --clobber
+          # Publish the manifest last, after every asset it references exists.
+          gh release upload catalog-latest /tmp/manifest.json --clobber

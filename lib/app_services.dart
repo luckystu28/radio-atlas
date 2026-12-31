@@ -75,7 +75,7 @@ class AppServices {
     final downloader = StatePackDownloader(rootDir: root, networkGate: gate);
 
     Future<Uint8List> loadState(String code) async {
-      final upper = code.toUpperCase();
+      final upper = normalizeStateCode(code);
       if (upper == nationwideState) return _bundledNationwide();
       final cached = await downloader.readCachedState(upper);
       if (cached != null) return cached;

@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/network/network_gate.dart';
@@ -66,8 +67,10 @@ class CatalogManifest {
     final states = <String, RemotePackEntry>{};
     if (statesRaw is Map) {
       for (final entry in statesRaw.entries) {
+        final key = entry.key;
+        if (key is! String || !isValidStateCode(key)) continue;
         if (entry.value is Map) {
-          states[entry.key.toString().toUpperCase()] = RemotePackEntry.fromJson(
+          states[key] = RemotePackEntry.fromJson(
             Map<String, dynamic>.from(entry.value as Map),
           );
         }
@@ -105,7 +108,11 @@ class CatalogManifest {
 
   bool hasAllStates(Iterable<String> codes) =>
       hasPerStatePacks &&
-      codes.every((c) => states.containsKey(c.toUpperCase()));
+      codes.every(
+        (c) =>
+            isValidStateCode(c.toUpperCase()) &&
+            states.containsKey(c.toUpperCase()),
+      );
 
   /// Exact manifest download size in bytes for [stateCodes], or null if legacy
   /// pack size was not included in the manifest.
@@ -170,6 +177,7 @@ class StatePackDownloader {
     this.manifestUrl = CatalogUpdateService.defaultManifestUrl,
     this.httpClient,
     this.timeout = const Duration(seconds: 30),
+    this.connectTimeout = const Duration(seconds: 30),
     this.trustedPackOrigins = const [CatalogUpdateService.defaultTrustedOrigin],
     this.trustedRedirectHosts = defaultTrustedRedirectHosts,
   });
@@ -184,7 +192,12 @@ class StatePackDownloader {
   final NetworkGate networkGate;
   final String manifestUrl;
   final http.Client? httpClient;
+
+  /// Maximum time without receiving any response bytes.
   final Duration timeout;
+
+  /// Maximum time to connect and receive response headers.
+  final Duration connectTimeout;
   final List<String> trustedPackOrigins;
   final List<String> trustedRedirectHosts;
 
@@ -196,19 +209,117 @@ class StatePackDownloader {
 
   Directory get cacheDir => Directory(p.join(rootDir.path, 'catalog_cache'));
 
-  File cachedStateFile(String stateCode) =>
-      File(p.join(cacheDir.path, '${stateCode.toUpperCase()}.bin'));
+  File cachedStateFile(String stateCode) {
+    final code = normalizeStateCode(stateCode);
+    return File(p.join(cacheDir.path, 'state-$code.bin'));
+  }
+
+  /// Creates a client whose underlying connections honor [connectTimeout].
+  http.Client createHttpClient() =>
+      IOClient(HttpClient()..connectionTimeout = connectTimeout);
+
+  static bool _isLoopbackHost(String host) =>
+      host == '127.0.0.1' || host == 'localhost' || host == '::1';
+
+  /// Local mock servers are allowed only when explicitly configured as origins.
+  bool _isConfiguredLoopback(Uri uri) {
+    if (!_isLoopbackHost(uri.host)) return false;
+    for (final origin in trustedPackOrigins) {
+      final o = Uri.tryParse(origin);
+      if (o != null &&
+          o.scheme == uri.scheme &&
+          o.host == uri.host &&
+          o.port == uri.port) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Inspect raw text before Uri parsing normalizes away dot segments or ports.
+  bool _isSafeUrl(String raw, {Uri? base}) {
+    if (raw.isEmpty) return false;
+    for (final c in raw.codeUnits) {
+      if (c <= 0x20 || c == 0x7f || c == 0x5c) return false;
+    }
+    var end = raw.length;
+    for (var i = 0; i < raw.length; i++) {
+      if (raw[i] == '?' || raw[i] == '#') {
+        end = i;
+        break;
+      }
+    }
+    final main = raw.substring(0, end);
+    final match = RegExp(r'^(?:([a-zA-Z][a-zA-Z0-9+.-]*):)?//([^/]*)(/.*)?$')
+        .firstMatch(main);
+    var path = main;
+    Uri? resolved;
+    try {
+      resolved = base == null ? Uri.tryParse(raw) : base.resolve(raw);
+    } catch (_) {
+      return false;
+    }
+    if (resolved == null || resolved.host.isEmpty) return false;
+    if (resolved.userInfo.isNotEmpty) return false;
+
+    if (match != null) {
+      final authority = match.group(2)!;
+      path = match.group(3) ?? '';
+      if (authority.contains('@') || authority.toLowerCase().contains('%40')) {
+        return false;
+      }
+      String? port;
+      if (authority.startsWith('[')) {
+        final close = authority.indexOf(']');
+        if (close < 0) return false;
+        final rest = authority.substring(close + 1);
+        if (rest.isNotEmpty) {
+          if (!rest.startsWith(':')) return false;
+          port = rest.substring(1);
+        }
+      } else {
+        final colon = authority.indexOf(':');
+        if (colon >= 0) port = authority.substring(colon + 1);
+      }
+      if (!_isConfiguredLoopback(resolved)) {
+        if (resolved.scheme != 'https') return false;
+        if (port != null && port != '443') return false;
+        if (resolved.port != 443) return false;
+      }
+    } else {
+      if (base == null) return false;
+      if (RegExp(r'^[a-zA-Z][a-zA-Z0-9+.-]*:').hasMatch(main)) return false;
+    }
+
+    var decoded = path;
+    for (var round = 0; round < 8; round++) {
+      if (decoded.split(RegExp(r'[/\\]')).any((segment) => segment == '..')) {
+        return false;
+      }
+      final next = decoded.replaceAllMapped(RegExp(r'%([0-9a-fA-F]{2})'), (m) {
+        final value = int.parse(m.group(1)!, radix: 16);
+        return value < 128 ? String.fromCharCode(value) : m.group(0)!;
+      });
+      if (next == decoded) return true;
+      decoded = next;
+    }
+    return false;
+  }
 
   /// Checks whether [url] starts on one of [trustedPackOrigins].
   bool isTrustedOriginUrl(String url) {
+    if (!_isSafeUrl(url)) return false;
     final uri = Uri.tryParse(url);
     if (uri == null || uri.host.isEmpty) return false;
-    final normalized = uri.toString();
     for (final origin in trustedPackOrigins) {
-      if (normalized.startsWith(origin)) {
-        if (origin.startsWith('https://') && uri.scheme != 'https') {
-          return false;
-        }
+      final o = Uri.tryParse(origin);
+      if (o == null) continue;
+      final originPath = o.path.isEmpty ? '/' : o.path;
+      if (uri.scheme == o.scheme &&
+          uri.host.toLowerCase() == o.host.toLowerCase() &&
+          uri.port == o.port &&
+          uri.path.startsWith(originPath)) {
+        if (o.scheme != 'https' && !_isConfiguredLoopback(uri)) return false;
         return true;
       }
     }
@@ -217,11 +328,27 @@ class StatePackDownloader {
 
   /// Checks whether a redirect target [url] from a trusted start URL is allowed.
   bool isTrustedRedirectUrl(String url) {
+    if (!_isSafeUrl(url)) return false;
     if (isTrustedOriginUrl(url)) return true;
     final uri = Uri.tryParse(url);
     if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) return false;
     final host = uri.host.toLowerCase();
     return trustedRedirectHosts.any((h) => host == h || host.endsWith('.$h'));
+  }
+
+  static Future<void> _discardResponse(http.StreamedResponse response) async {
+    try {
+      final subscription = response.stream.listen(
+        (_) {},
+        onError: (Object _) {},
+      );
+      await subscription.cancel().timeout(
+        const Duration(seconds: 5),
+        onTimeout: () {},
+      );
+    } catch (_) {
+      // The discarded response body is no longer needed.
+    }
   }
 
   /// Sends an HTTP request following up to 5 redirects while verifying every hop.
@@ -237,16 +364,27 @@ class StatePackDownloader {
     var current = Uri.parse(startUrl);
     for (var hop = 0; hop <= 5; hop++) {
       networkGate.ensureOnline('catalog download');
-      final req = http.Request(method, current)
-        ..followRedirects = false
-        ..headers.addAll(headers);
-      final streamed = await client.send(req).timeout(timeout);
+      final abort = Completer<void>();
+      final req =
+          http.AbortableRequest(method, current, abortTrigger: abort.future)
+            ..followRedirects = false
+            ..headers.addAll(headers);
+      final http.StreamedResponse streamed;
+      try {
+        streamed = await client.send(req).timeout(connectTimeout);
+      } on TimeoutException {
+        abort.complete();
+        rethrow;
+      }
       if (streamed.isRedirect ||
           (streamed.statusCode >= 300 && streamed.statusCode < 400)) {
         final loc = streamed.headers['location'];
-        await streamed.stream.drain<void>();
+        await _discardResponse(streamed);
         if (loc == null || loc.isEmpty) {
           throw CatalogDownloadException('Redirect missing Location header');
+        }
+        if (!_isSafeUrl(loc, base: current)) {
+          throw CatalogDownloadException('Blocked unsafe redirect URL');
         }
         final next = current.resolve(loc);
         if (!isTrustedRedirectUrl(next.toString())) {
@@ -262,18 +400,67 @@ class StatePackDownloader {
     throw CatalogDownloadException('Too many redirects for $startUrl');
   }
 
+  /// Downloads a complete response into memory through the verified redirect
+  /// loop. Returns null for non-200 responses.
+  Future<Uint8List?> fetchVerifiedBytes(http.Client client, String url) async {
+    final response = await _sendVerified(client, 'GET', url);
+    if (response.statusCode != 200) {
+      await _discardResponse(response);
+      return null;
+    }
+    return _collectBytes(response);
+  }
+
+  /// Collects a response, resetting the idle timer whenever bytes arrive.
+  Future<Uint8List> _collectBytes(http.StreamedResponse response) {
+    final builder = BytesBuilder(copy: false);
+    final done = Completer<Uint8List>();
+    late StreamSubscription<List<int>> subscription;
+    Timer? timer;
+
+    void reset() {
+      timer?.cancel();
+      timer = Timer(timeout, () {
+        if (done.isCompleted) return;
+        done.completeError(TimeoutException('Download stalled', timeout));
+        unawaited(subscription.cancel());
+      });
+    }
+
+    subscription = response.stream.listen(
+      (chunk) {
+        if (done.isCompleted) return;
+        if (chunk.isNotEmpty) {
+          builder.add(chunk);
+          reset();
+        }
+      },
+      onError: (Object error, StackTrace stack) {
+        timer?.cancel();
+        if (!done.isCompleted) done.completeError(error, stack);
+      },
+      onDone: () {
+        timer?.cancel();
+        if (!done.isCompleted) done.complete(builder.takeBytes());
+      },
+      cancelOnError: true,
+    );
+    reset();
+    return done.future;
+  }
+
   Future<CatalogManifest> fetchManifest() async {
     networkGate.ensureOnline('catalog manifest fetch');
-    final client = httpClient ?? http.Client();
+    final client = httpClient ?? createHttpClient();
     final owns = httpClient == null;
     try {
-      final streamed = await _sendVerified(client, 'GET', manifestUrl);
-      if (streamed.statusCode != 200) {
-        await streamed.stream.drain<void>();
-        throw CatalogDownloadException('Manifest HTTP ${streamed.statusCode}');
+      final response = await _sendVerified(client, 'GET', manifestUrl);
+      if (response.statusCode != 200) {
+        await _discardResponse(response);
+        throw CatalogDownloadException('Manifest HTTP ${response.statusCode}');
       }
-      final body = await streamed.stream.bytesToString().timeout(timeout);
-      final decoded = jsonDecode(body);
+      final bytes = await _collectBytes(response);
+      final decoded = jsonDecode(utf8.decode(bytes));
       if (decoded is! Map) {
         throw CatalogDownloadException('Manifest is not a JSON object');
       }
@@ -300,11 +487,11 @@ class StatePackDownloader {
     final fromManifest = manifest.downloadSizeFor(stateCodes);
     if (fromManifest != null && fromManifest > 0) return fromManifest;
     if (manifest.packUrl.isNotEmpty && isTrustedOriginUrl(manifest.packUrl)) {
-      final client = httpClient ?? http.Client();
+      final client = httpClient ?? createHttpClient();
       final owns = httpClient == null;
       try {
         final head = await _sendVerified(client, 'HEAD', manifest.packUrl);
-        await head.stream.drain<void>();
+        await _discardResponse(head);
         final len =
             head.contentLength ??
             int.tryParse(head.headers['content-length'] ?? '');
@@ -340,7 +527,12 @@ class StatePackDownloader {
     if (!CatalogUpdateService.sha256Pattern.hasMatch(expectedSha256)) {
       throw CatalogIntegrityException('Invalid expected SHA-256');
     }
-    final safeName = CatalogUpdateService.safeRelativePath(stagingFileName);
+    if (stagingFileName != 'catalog-pack.zip' &&
+        !(stagingFileName.length == 12 &&
+            RegExp(r'^state-[A-Z]{2}\.bin$').hasMatch(stagingFileName))) {
+      throw CatalogDownloadException('Unsafe staging file name');
+    }
+    final safeName = stagingFileName;
     stagingDir.createSync(recursive: true);
     destination.parent.createSync(recursive: true);
     final partFile = File(p.join(stagingDir.path, '$safeName.part'));
@@ -365,7 +557,7 @@ class StatePackDownloader {
       existing = 0;
     }
 
-    Future<void> performRequest(int offset) async {
+    Future<void> performRequest(int offset, {bool restarted = false}) async {
       final headers = <String, String>{};
       if (offset > 0) headers['Range'] = 'bytes=$offset-';
       final response = await _sendVerified(
@@ -376,7 +568,7 @@ class StatePackDownloader {
       );
 
       if (response.statusCode == 416 && offset > 0) {
-        await response.stream.drain<void>();
+        await _discardResponse(response);
         final digest = await _sha256File(partFile);
         if (digest == expectedSha256.toLowerCase()) {
           final len = partFile.lengthSync();
@@ -384,15 +576,26 @@ class StatePackDownloader {
           return;
         }
         if (partFile.existsSync()) partFile.deleteSync();
-        await performRequest(0);
+        await performRequest(0, restarted: true);
         return;
       }
 
       if (response.statusCode != 200 && response.statusCode != 206) {
-        await response.stream.drain<void>();
+        await _discardResponse(response);
         throw CatalogDownloadException(
           'HTTP ${response.statusCode} for $safeName',
         );
+      }
+
+      if (response.statusCode == 206 &&
+          !_validContentRange(response, offset, expectedBytes)) {
+        await _discardResponse(response);
+        if (partFile.existsSync()) partFile.deleteSync();
+        if (restarted) {
+          throw CatalogDownloadException('Invalid Content-Range for $safeName');
+        }
+        await performRequest(0, restarted: true);
+        return;
       }
 
       final append = response.statusCode == 206 && offset > 0;
@@ -430,10 +633,40 @@ class StatePackDownloader {
     return _promotePart(partFile, destination);
   }
 
-  File _promotePart(File partFile, File destination) {
-    if (destination.existsSync()) destination.deleteSync();
-    return partFile.renameSync(destination.path);
+  static bool _validContentRange(
+    http.StreamedResponse response,
+    int offset,
+    int? expectedBytes,
+  ) {
+    String? header;
+    for (final entry in response.headers.entries) {
+      if (entry.key.toLowerCase() == 'content-range') header = entry.value;
+    }
+    if (header == null) return false;
+    final match = RegExp(
+      r'^bytes ([0-9]+)-([0-9]+)/([0-9]+|\*)$',
+      caseSensitive: false,
+    ).firstMatch(header.trim());
+    if (match == null) return false;
+    final start = int.tryParse(match.group(1)!);
+    final end = int.tryParse(match.group(2)!);
+    if (start == null || end == null || start != offset || end < start) {
+      return false;
+    }
+    final totalText = match.group(3)!;
+    if (totalText == '*') {
+      return expectedBytes == null || expectedBytes <= 0;
+    }
+    final total = int.tryParse(totalText);
+    if (total == null || total <= end) return false;
+    if (expectedBytes != null && expectedBytes > 0 && total != expectedBytes) {
+      return false;
+    }
+    return true;
   }
+
+  File _promotePart(File partFile, File destination) =>
+      partFile.renameSync(destination.path);
 
   static Future<String> _sha256File(File file) async {
     final digest = sha256.convert(file.readAsBytesSync());
@@ -451,12 +684,11 @@ class StatePackDownloader {
     CatalogIndex? index,
     void Function(CatalogDownloadProgress progress)? onProgress,
   }) async {
-    final codes = stateCodes.map((c) => c.toUpperCase()).toSet().toList()
-      ..sort();
+    final codes = stateCodes.map(normalizeStateCode).toSet().toList()..sort();
     if (codes.isEmpty) return const {};
 
     networkGate.ensureOnline('catalog state download');
-    final client = httpClient ?? http.Client();
+    final client = httpClient ?? createHttpClient();
     final owns = httpClient == null;
     try {
       final resolved = manifest ?? await fetchManifest();
@@ -496,9 +728,7 @@ class StatePackDownloader {
             client: client,
             url: entry.url,
             expectedSha256: entry.sha256,
-            stagingFileName: entry.file.isNotEmpty
-                ? entry.file
-                : 'state-$code.bin',
+            stagingFileName: 'state-$code.bin',
             destination: dest,
             expectedBytes: entry.size > 0 ? entry.size : null,
             onBytes: (received, fileTotal) {
@@ -594,7 +824,13 @@ class StatePackDownloader {
   /// Loads state bytes from [cacheDir] if downloaded.
   Future<Uint8List?> readCachedState(String stateCode) async {
     final file = cachedStateFile(stateCode);
-    if (!file.existsSync()) return null;
+    if (!file.existsSync()) {
+      // Migrate caches written by earlier builds under <CODE>.bin.
+      final code = normalizeStateCode(stateCode);
+      final legacy = File(p.join(cacheDir.path, '$code.bin'));
+      if (!legacy.existsSync()) return null;
+      legacy.renameSync(file.path);
+    }
     return file.readAsBytes();
   }
 }
